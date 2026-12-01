@@ -87,7 +87,7 @@
   "Toggle Between Light/Dark Themes": "切换浅色/深色主题",
   "File": "文件",
   "Edit": "编辑",
-  "Selection": "选取",
+  "Selection": "选择",
   "Go": "前往",
   "Run": "运行",
   "Terminal": "终端",
@@ -112,7 +112,7 @@
   "Split Down": "向下分割",
   "Split Left": "向左分割",
   "Split Right": "向右分割",
-  "About Antigravity": "关於 Antigravity",
+  "About Antigravity": "关于 Antigravity",
   "Documentation": "文档",
   "Connect to WSL": "连接至 WSL",
   "Reopen Locally": "在本地重新打开"

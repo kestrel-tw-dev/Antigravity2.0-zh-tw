@@ -7,12 +7,50 @@ const child_process = require('child_process');
 // 關閉 Electron 對 .asar 檔案的虛擬檔案系統攔截，確保原生檔案讀寫正常運作
 process.noAsar = true;
 
+function _syncSleepMs(ms) {
+    if (!ms || ms <= 0) return;
+    try {
+        Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+    } catch (_) {}
+}
+
+function openSyncWithRetry(filePath, flags, maxTries = 4, delayMs = 250) {
+    let lastErr = null;
+    for (let i = 1; i <= maxTries; i++) {
+        try {
+            return fs.openSync(filePath, flags);
+        } catch (err) {
+            lastErr = err;
+            const isLock = err && (err.code === 'EPERM' || err.code === 'EBUSY' || err.code === 'EACCES');
+            if (!isLock || i === maxTries) throw err;
+            _syncSleepMs(delayMs);
+        }
+    }
+    throw lastErr;
+}
+
+function copyFileSyncWithRetry(src, dst, maxTries = 5, delayMs = 300) {
+    let lastErr = null;
+    for (let i = 1; i <= maxTries; i++) {
+        try {
+            fs.copyFileSync(src, dst);
+            return;
+        } catch (err) {
+            lastErr = err;
+            const isLock = err && (err.code === 'EPERM' || err.code === 'EBUSY' || err.code === 'EACCES');
+            if (!isLock || i === maxTries) throw err;
+            _syncSleepMs(delayMs);
+        }
+    }
+    throw lastErr;
+}
+
 // ============================================================
 // Pure JS ASAR 手術式零延遲引擎（無需 npx / @electron/asar / 外部依賴）
 // 支持完整 Chromium Pickle / ASAR 格式，毫秒級讀寫與增量補丁
 // ============================================================
 function readFilesFromAsar(asarPath, targetFiles) {
-    const fd = fs.openSync(asarPath, 'r');
+    const fd = openSyncWithRetry(asarPath, 'r');
     const headerBuf = Buffer.alloc(16);
     fs.readSync(fd, headerBuf, 0, 16, 0);
     const magic = headerBuf.readUInt32LE(0);
@@ -46,7 +84,7 @@ function readFilesFromAsar(asarPath, targetFiles) {
 }
 
 function surgicalPatchAsar(originalAsarPath, targetAsarPath, replacements) {
-    const fd = fs.openSync(originalAsarPath, 'r');
+    const fd = openSyncWithRetry(originalAsarPath, 'r');
     const headerBuf = Buffer.alloc(16);
     fs.readSync(fd, headerBuf, 0, 16, 0);
     const magic = headerBuf.readUInt32LE(0);
@@ -114,7 +152,7 @@ function surgicalPatchAsar(originalAsarPath, targetAsarPath, replacements) {
     newHeaderBuffer.writeUInt32LE(newJsonSize, 12);
     newJsonBuffer.copy(newHeaderBuffer, 16);
 
-    const outFd = fs.openSync(targetAsarPath, 'w');
+    const outFd = openSyncWithRetry(targetAsarPath, 'w');
     fs.writeSync(outFd, newHeaderBuffer, 0, newHeaderBuffer.length, 0);
     let writePos = newHeaderBuffer.length;
 
@@ -496,7 +534,8 @@ function normalizeText(text) {
 function getDictLoadPriority(file) {
     const patchMatch = file.match(/^page_v(\d+)_extra\.json$/i);
     if (patchMatch) {
-        return [10, parseInt(patchMatch[1], 10), file];
+        const ver = parseInt(patchMatch[1], 10);
+        return [ver >= 236 ? 40 : 10, ver, file];
     }
     const versionSettingsMatch = file.match(/^page_settings_v(\d+)\.json$/i);
     if (versionSettingsMatch) {
@@ -569,6 +608,7 @@ function generateJs(preloadedDict) {
         .filter(([k]) => k.length > 15)
         .sort((a, b) => b[0].length - a[0].length);
     const translatedValues = new WeakMap();
+    const checkedUnchanged = new WeakMap();
     const observedRoots = new WeakSet();
     const hookedFrames = new WeakSet();
 
@@ -576,7 +616,7 @@ function generateJs(preloadedDict) {
     const SKIP_TAGS = ['SCRIPT', 'STYLE', 'PRE', 'CODE'];
 
     // 代码、富文本输入框及对话内容隔离选择器：排除 Lexical 输入框、用户消息、AI 响应正文、思考内容、代码块、终端及文件路径
-    const CODE_ISOLATION_SELECTOR = 'pre, code, .monaco-editor, .cm-editor, .cm-line, [contenteditable="true"], [contenteditable="plaintext-only"], [data-lexical-editor], .terminal, .xterm, .code-line, .code-block, .line-content, [class*="diffEditor"], .token, .hljs, [class*="mtk"], [data-testid="user-input-step"] [data-quotable="true"], [data-testid="user-input-step"] .whitespace-pre-wrap';
+    const CODE_ISOLATION_SELECTOR = 'pre, code, .monaco-editor, .cm-editor, .cm-line, [contenteditable="true"], [contenteditable="plaintext-only"], [data-lexical-editor], .terminal, .xterm, .code-line, .line-content, [class*="diffEditor"], pre .token, code .token, .hljs .token, .hljs, .monaco-editor [class*="mtk"], [data-testid="user-input-step"] [data-quotable="true"], [data-testid="user-input-step"] .whitespace-pre-wrap';
 
     function isCodeOrEditor(node) {
         try {
@@ -590,8 +630,17 @@ function generateJs(preloadedDict) {
             }
             while (el) {
                 if (el.isContentEditable) return true;
-                if (typeof el.closest === 'function' && el.closest(CODE_ISOLATION_SELECTOR)) {
-                    return true;
+                if (typeof el.closest === 'function') {
+                    const hit = el.closest(CODE_ISOLATION_SELECTOR);
+                    if (hit) return true;
+                    const cb = el.closest('.code-block');
+                    if (cb) {
+                        const uiCtrl = el.closest('button, [role="button"], [role="tab"], [role="tablist"], [role="toolbar"]');
+                        if (uiCtrl && cb.contains(uiCtrl) && !el.closest('pre, code, .monaco-editor, .cm-editor, .terminal, .xterm')) {
+                            return false;
+                        }
+                        return true;
+                    }
                 }
                 const root = typeof el.getRootNode === 'function' ? el.getRootNode() : null;
                 el = (root && root.host) ? root.host : null;
@@ -639,7 +688,7 @@ function generateJs(preloadedDict) {
         if (parenIdx > 0 && trimmed.endsWith(')')) {
             const prefix = trimmed.substring(0, parenIdx).trim();
             const parenContent = trimmed.substring(parenIdx + 1, trimmed.length - 1);
-            if (/^(?:Ctrl|Cmd|Alt|Shift|Meta|Enter|Return|Esc|Escape|Space|Tab|Backspace|Delete|F\\d{1,2}|[A-Z0-9\\+\-\= ])+$/i.test(parenContent) && !/\b(?:to|the|and|or|seconds?|optional|default|tell|run|step|for)\b/i.test(parenContent) && (parenContent.includes('+') || parenContent.length <= 10)) {
+            if (/^(?:Ctrl|Cmd|Alt|Shift|Meta|Enter|Return|Esc|Escape|Space|Tab|Backspace|Delete|F\\d{1,2}|[A-Z0-9\\+\\-\\= \\/\\<\\>\\u2190-\\u2193])+$/i.test(parenContent) && !/\\b(?:to|the|and|or|seconds?|optional|default|tell|run|step|for)\\b/i.test(parenContent) && (parenContent.includes('+') || parenContent.length <= 16)) {
                 const baseTrans = smartTranslate(prefix);
                 if (baseTrans) return baseTrans + " (" + parenContent + ")";
             }
@@ -664,29 +713,33 @@ function generateJs(preloadedDict) {
         }
 
         // 動態操作語句正則匹配
+        const _trDesc = (d) => {
+            const nd = norm(d);
+            return map.get(nd) || lowerMap.get(nd.toLowerCase()) || d;
+        };
         if (/^Step (\\d+)\\s*(?:of|\\/)\\s*(\\d+)(.*)$/i.test(normText)) {
             return normText.replace(/^Step (\\d+)\\s*(?:of|\\/)\\s*(\\d+)(.*)$/i, (m, a, b, rest) => (USE_TW ? "步驟 " : "步骤 ") + a + " / " + b + rest);
         }
         if (/^Step (\\d+):?\\s*(.+)$/i.test(normText)) {
-            return normText.replace(/^Step (\\d+):?\\s*(.+)$/i, (m, num, desc) => (USE_TW ? "步驟 " : "步骤 ") + num + "：" + desc);
+            return normText.replace(/^Step (\\d+):?\\s*(.+)$/i, (m, num, desc) => (USE_TW ? "步驟 " : "步骤 ") + num + "：" + _trDesc(desc));
         }
         if (/^Subtask (\\d+)\\s*(?:of|\\/)\\s*(\\d+)(.*)$/i.test(normText)) {
             return normText.replace(/^Subtask (\\d+)\\s*(?:of|\\/)\\s*(\\d+)(.*)$/i, (m, a, b, rest) => (USE_TW ? "子任務 " : "子任务 ") + a + " / " + b + rest);
         }
         if (/^Subtask (\\d+):?\\s*(.+)$/i.test(normText)) {
-            return normText.replace(/^Subtask (\\d+):?\\s*(.+)$/i, (m, num, desc) => (USE_TW ? "子任務 " : "子任务 ") + num + "：" + desc);
+            return normText.replace(/^Subtask (\\d+):?\\s*(.+)$/i, (m, num, desc) => (USE_TW ? "子任務 " : "子任务 ") + num + "：" + _trDesc(desc));
         }
         if (/^Phase (\\d+)\\s*(?:of|\\/)\\s*(\\d+)(.*)$/i.test(normText)) {
             return normText.replace(/^Phase (\\d+)\\s*(?:of|\\/)\\s*(\\d+)(.*)$/i, (m, a, b, rest) => (USE_TW ? "階段 " : "阶段 ") + a + " / " + b + rest);
         }
         if (/^Phase (\\d+):?\\s*(.+)$/i.test(normText)) {
-            return normText.replace(/^Phase (\\d+):?\\s*(.+)$/i, (m, num, desc) => (USE_TW ? "階段 " : "阶段 ") + num + "：" + desc);
+            return normText.replace(/^Phase (\\d+):?\\s*(.+)$/i, (m, num, desc) => (USE_TW ? "階段 " : "阶段 ") + num + "：" + _trDesc(desc));
         }
         if (/^Task (\\d+)\\s*(?:of|\\/)\\s*(\\d+)(.*)$/i.test(normText)) {
             return normText.replace(/^Task (\\d+)\\s*(?:of|\\/)\\s*(\\d+)(.*)$/i, (m, a, b, rest) => (USE_TW ? "任務 " : "任务 ") + a + " / " + b + rest);
         }
         if (/^Task (\\d+):?\\s*(.+)$/i.test(normText)) {
-            return normText.replace(/^Task (\\d+):?\\s*(.+)$/i, (m, num, desc) => (USE_TW ? "任務 " : "任务 ") + num + "：" + desc);
+            return normText.replace(/^Task (\\d+):?\\s*(.+)$/i, (m, num, desc) => (USE_TW ? "任務 " : "任务 ") + num + "：" + _trDesc(desc));
         }
         if (/^Checkpoint #?(\\d+)(.*)$/i.test(normText)) {
             return normText.replace(/^Checkpoint #?(\\d+)(.*)$/i, (m, num, rest) => {
@@ -1212,17 +1265,233 @@ function generateJs(preloadedDict) {
         if (/^No sites match "(.+?)"$/i.test(normText)) {
             return normText.replace(/^No sites match "(.+?)"$/i, (m, q) => USE_TW ? ("找不到符合「" + q + "」的網站") : ("找不到与“" + q + "”匹配的网站"));
         }
+        if (/^Show more \\((\\d+)\\)$/i.test(normText)) {
+            return normText.replace(/^Show more \\((\\d+)\\)$/i, (m, n) => (USE_TW ? "顯示更多 (" : "显示更多 (") + n + ")");
+        }
+        if (/^Show submitted \\((\\d+)\\)$/i.test(normText)) {
+            return normText.replace(/^Show submitted \\((\\d+)\\)$/i, (m, n) => (USE_TW ? "顯示已送出 (" : "显示已提交 (") + n + ")");
+        }
+        if (/^Show in Sidebar \\((\\d+)\\/(\\d+)\\)$/i.test(normText)) {
+            return normText.replace(/^Show in Sidebar \\((\\d+)\\/(\\d+)\\)$/i, (m, a, b) => (USE_TW ? "在側邊欄顯示 (" : "在侧边栏显示 (") + a + "/" + b + ")");
+        }
+        if (/^Scroll to Bottom \\((\\d+) unread\\)$/i.test(normText)) {
+            return normText.replace(/^Scroll to Bottom \\((\\d+) unread\\)$/i, (m, n) => (USE_TW ? "捲動到底部 (" + n + " 則未讀)" : "滚动到底部 (" + n + " 条未读)"));
+        }
+        if (/^(\\d+) subagents?$/i.test(normText)) {
+            return normText.replace(/^(\\d+) subagents?$/i, (m, n) => n + (USE_TW ? " 個子代理" : " 个子智能体"));
+        }
+        if (/^Forked from (.+)$/i.test(normText)) {
+            return normText.replace(/^Forked from (.+)$/i, (m, x) => (USE_TW ? "分支自 " : "派生自 ") + x);
+        }
+        if (/^Agent finished: (.+)$/i.test(normText)) {
+            return normText.replace(/^Agent finished: (.+)$/i, (m, x) => (USE_TW ? "代理程式已完成：" : "智能体已完成：") + x);
+        }
+        if (/^(\\d+) browser steps?$/i.test(normText)) {
+            return normText.replace(/^(\\d+) browser steps?$/i, (m, n) => n + (USE_TW ? " 個瀏覽器步驟" : " 个浏览器步骤"));
+        }
+        if (/^Showing latest (\\d+) browser steps$/i.test(normText)) {
+            return normText.replace(/^Showing latest (\\d+) browser steps$/i, (m, n) => USE_TW ? ("顯示最新 " + n + " 個瀏覽器步驟") : ("显示最新 " + n + " 个浏览器步骤"));
+        }
+        if (/^Using browser \\(([^)]+)\\)$/i.test(normText)) {
+            return normText.replace(/^Using browser \\(([^)]+)\\)$/i, (m, t) => (USE_TW ? "正在使用瀏覽器 (" : "正在使用浏览器 (") + t + ")");
+        }
+        if (/^Using browser · (.+?) \\(([^)]+)\\)$/i.test(normText)) {
+            return normText.replace(/^Using browser · (.+?) \\(([^)]+)\\)$/i, (m, x, t) => (USE_TW ? "正在使用瀏覽器 · " : "正在使用浏览器 · ") + x + " (" + t + ")");
+        }
+        if (/^Using browser · (.+)$/i.test(normText)) {
+            return normText.replace(/^Using browser · (.+)$/i, (m, x) => (USE_TW ? "正在使用瀏覽器 · " : "正在使用浏览器 · ") + x);
+        }
+        if (/^Thinking \\(([^)]+)\\)(?:\\.\\.\\.|…)?$/i.test(normText)) {
+            return normText.replace(/^Thinking \\(([^)]+)\\)(?:\\.\\.\\.|…)?$/i, (m, t) => (USE_TW ? "正在思考 (" : "正在思考 (") + t + ")…");
+        }
+        if (/^Still thinking, (\\d+) seconds$/i.test(normText)) {
+            return normText.replace(/^Still thinking, (\\d+) seconds$/i, (m, n) => USE_TW ? ("仍在思考中，" + n + " 秒") : ("仍在思考中，" + n + " 秒"));
+        }
+        if (/^(\\d+) turns?$/i.test(normText)) {
+            return normText.replace(/^(\\d+) turns?$/i, (m, n) => n + (USE_TW ? " 個回合" : " 个轮次"));
+        }
+        if (/^Turn (\\d+) of (\\d+)$/i.test(normText)) {
+            return normText.replace(/^Turn (\\d+) of (\\d+)$/i, (m, a, b) => (USE_TW ? "第 " + a + " / " + b + " 回合" : "第 " + a + " / " + b + " 轮"));
+        }
+        if (/^Turn (\\d+)$/i.test(normText)) {
+            return normText.replace(/^Turn (\\d+)$/i, (m, n) => (USE_TW ? "第 " + n + " 回合" : "第 " + n + " 轮"));
+        }
+        if (/^Turns (\\d+)[–-](\\d+)$/i.test(normText)) {
+            return normText.replace(/^Turns (\\d+)[–-](\\d+)$/i, (m, a, b) => (USE_TW ? "第 " + a + "–" + b + " 回合" : "第 " + a + "–" + b + " 轮"));
+        }
+        if (/^Go to turn (\\d+)$/i.test(normText)) {
+            return normText.replace(/^Go to turn (\\d+)$/i, (m, n) => (USE_TW ? "前往第 " + n + " 回合" : "跳转到第 " + n + " 轮"));
+        }
+        if (/^Generation Steps \\((\\d+)\\)$/i.test(normText)) {
+            return normText.replace(/^Generation Steps \\((\\d+)\\)$/i, (m, n) => (USE_TW ? "產生步驟 (" : "生成步骤 (") + n + ")");
+        }
+        if (/^(\\d+) waiting on you$/i.test(normText)) {
+            return normText.replace(/^(\\d+) waiting on you$/i, (m, n) => n + (USE_TW ? " 項等待您處理" : " 项等待您处理"));
+        }
+        if (/^(\\d+) background tasks?$/i.test(normText)) {
+            return normText.replace(/^(\\d+) background tasks?$/i, (m, n) => n + (USE_TW ? " 個背景任務" : " 个后台任务"));
+        }
+        if (/^(\\d+) messages? in queue\\.?$/i.test(normText)) {
+            return normText.replace(/^(\\d+) messages? in queue\\.?$/i, (m, n) => USE_TW ? ("佇列中有 " + n + " 則訊息。") : ("队列中有 " + n + " 条消息。"));
+        }
+        if (/^Resets in (.+)$/i.test(normText)) {
+            return normText.replace(/^Resets in (.+)$/i, (m, t) => (USE_TW ? "重設倒數：" : "重置倒计时：") + t);
+        }
+        if (/^Start Best-of-(\\d+)$/i.test(normText)) {
+            return normText.replace(/^Start Best-of-(\\d+)$/i, (m, n) => (USE_TW ? "開始 " + n + " 模型擇優" : "开始 " + n + " 模型择优"));
+        }
+        if (/^Voice Speed, ([0-9.]+x)$/i.test(normText)) {
+            return normText.replace(/^Voice Speed, ([0-9.]+x)$/i, (m, r) => (USE_TW ? "語音速度，" : "语音速度，") + r);
+        }
+        if (/^Playback speed ([0-9.]+x)$/i.test(normText)) {
+            return normText.replace(/^Playback speed ([0-9.]+x)$/i, (m, r) => (USE_TW ? "播放速度 " : "播放速度 ") + r);
+        }
+        if (/^(\\d+) (audio|image|video) attachments?$/i.test(normText)) {
+            return normText.replace(/^(\\d+) (audio|image|video) attachments?$/i, (m, n, kind) => {
+                const kMap = USE_TW ? { audio: "音訊", image: "圖片", video: "影片" } : { audio: "音频", image: "图片", video: "视频" };
+                return n + (USE_TW ? " 個" : " 个") + (kMap[kind.toLowerCase()] || kind) + (USE_TW ? "附件" : "附件");
+            });
+        }
+        if (/^Marked (\\d+) conversations? as read$/i.test(normText)) {
+            return normText.replace(/^Marked (\\d+) conversations? as read$/i, (m, n) => USE_TW ? ("已將 " + n + " 個對話標記為已讀") : ("已将 " + n + " 个会话标记为已读"));
+        }
+        if (/^No messages in last (\\d+) steps · Load more$/i.test(normText)) {
+            return normText.replace(/^No messages in last (\\d+) steps · Load more$/i, (m, n) => USE_TW ? ("最近 " + n + " 個步驟沒有訊息 · 載入更多") : ("最近 " + n + " 个步骤没有消息 · 加载更多"));
+        }
+        if (/^No messages in last (\\d+) steps — load older$/i.test(normText)) {
+            return normText.replace(/^No messages in last (\\d+) steps — load older$/i, (m, n) => USE_TW ? ("最近 " + n + " 個步驟沒有訊息 — 載入較早訊息") : ("最近 " + n + " 个步骤没有消息 — 加载较早消息"));
+        }
+        if (/^No visible messages in last (\\d+) steps\\. Activate Load older messages to continue\\.$/i.test(normText)) {
+            return normText.replace(/^No visible messages in last (\\d+) steps\\. Activate Load older messages to continue\\.$/i, (m, n) => USE_TW ? ("最近 " + n + " 個步驟沒有可見訊息。請啟用「載入較早訊息」以繼續。") : ("最近 " + n + " 个步骤没有可见消息。请启用“加载较早消息”以继续。"));
+        }
+        if (/^Searching (\\d+) loaded message\\(s\\) — older history available$/i.test(normText)) {
+            return normText.replace(/^Searching (\\d+) loaded message\\(s\\) — older history available$/i, (m, n) => USE_TW ? ("正在搜尋 " + n + " 則已載入訊息 — 尚有較早歷史紀錄") : ("正在搜索 " + n + " 条已加载消息 — 尚有较早历史记录"));
+        }
+        if (/^Commit (\\d+) file\\(s\\) to$/i.test(normText)) {
+            return normText.replace(/^Commit (\\d+) file\\(s\\) to$/i, (m, n) => USE_TW ? ("提交 " + n + " 個檔案至") : ("提交 " + n + " 个文件到"));
+        }
+        if (/^(Push|Pushed) (\\d+) commit\\(s\\) to (.+?)\\.?$/i.test(normText)) {
+            return normText.replace(/^(Push|Pushed) (\\d+) commit\\(s\\) to (.+?)(\\.?)$/i, (m, act, n, rem, dot) => {
+                const isPast = /^pushed$/i.test(act);
+                return (isPast ? (USE_TW ? "已推送 " : "已推送 ") : (USE_TW ? "推送 " : "推送 ")) + n + (USE_TW ? " 個提交至 " : " 个提交到 ") + rem + (dot ? "。" : "");
+            });
+        }
+        if (/^(Publish|Published) (.+?) to origin\\.?$/i.test(normText)) {
+            return normText.replace(/^(Publish|Published) (.+?) to origin(\\.?)$/i, (m, act, br, dot) => {
+                const isPast = /^published$/i.test(act);
+                return (isPast ? (USE_TW ? "已發佈 " : "已发布 ") : (USE_TW ? "發佈 " : "发布 ")) + br + (USE_TW ? " 至 origin" : " 到 origin") + (dot ? "。" : "");
+            });
+        }
+        if (/^All changes since (.+)$/i.test(normText)) {
+            return normText.replace(/^All changes since (.+)$/i, (m, br) => (USE_TW ? "自 " + br + " 以來的所有變更" : "自 " + br + " 以来的所有更改"));
+        }
+        if (/^Proceed with implementation plan and (\\d+) comment\\(s\\)$/i.test(normText)) {
+            return normText.replace(/^Proceed with implementation plan and (\\d+) comment\\(s\\)$/i, (m, n) => USE_TW ? ("繼續執行實作計畫與 " + n + " 則評論") : ("继续执行实现计划与 " + n + " 条评论"));
+        }
+        if (/^Every (\\d+) (minutes|hours)$/i.test(normText)) {
+            return normText.replace(/^Every (\\d+) (minutes|hours)$/i, (m, n, u) => (USE_TW ? "每 " : "每 ") + n + (/hour/i.test(u) ? (USE_TW ? " 小時" : " 小时") : (USE_TW ? " 分鐘" : " 分钟")));
+        }
+        if (/^No settings match (.+)$/i.test(normText)) {
+            return normText.replace(/^No settings match (.+)$/i, (m, q) => USE_TW ? ("找不到符合 " + q + " 的設定") : ("找不到与 " + q + " 匹配的设置"));
+        }
+        if (/^Release channel: (.+)$/i.test(normText)) {
+            return normText.replace(/^Release channel: (.+)$/i, (m, c) => (USE_TW ? "發佈頻道：" : "发布通道：") + c);
+        }
+        if (/^Switch environment \\((.+)\\)$/i.test(normText)) {
+            return normText.replace(/^Switch environment \\((.+)\\)$/i, (m, e) => (USE_TW ? "切換環境 (" : "切换环境 (") + e + ")");
+        }
+        if (/^Where the agent runs, current: (.+)$/i.test(normText)) {
+            return normText.replace(/^Where the agent runs, current: (.+)$/i, (m, e) => (USE_TW ? "代理程式執行環境，目前：" : "智能体运行环境，当前：") + e);
+        }
+        if (/^You need (\\d+) AI Credits to send messages\\. To continue using (.+?) now, purchase more AI Credits\\.$/i.test(normText)) {
+            return normText.replace(/^You need (\\d+) AI Credits to send messages\\. To continue using (.+?) now, purchase more AI Credits\\.$/i, (m, n, app) => USE_TW ? ("您需要 " + n + " 點 AI 點數才能傳送訊息。若要立即繼續使用 " + app + "，請購買更多 AI 點數。") : ("您需要 " + n + " 点 AI 额度才能发送消息。要立即继续使用 " + app + "，请购买更多 AI 额度。"));
+        }
+        if (/^Your quota for (.+?) has been reached\\.$/i.test(normText)) {
+            return normText.replace(/^Your quota for (.+?) has been reached\\.$/i, (m, mod) => USE_TW ? ("已達到 " + mod + " 的配額上限。") : ("已达到 " + mod + " 的配额上限。"));
+        }
+        if (/^Your quota for (.+?) resets (.+)\\.$/i.test(normText)) {
+            return normText.replace(/^Your quota for (.+?) resets (.+)\\.$/i, (m, mod, when) => USE_TW ? (mod + " 的配額將於 " + when + " 重設。") : (mod + " 的配额将于 " + when + " 重置。"));
+        }
+        if (/^Your quota for (.+?) will reset on (.+?)\\. Switch to another available model to continue\\.$/i.test(normText)) {
+            return normText.replace(/^Your quota for (.+?) will reset on (.+?)\\. Switch to another available model to continue\\.$/i, (m, mod, dt) => USE_TW ? (mod + " 的配額將於 " + dt + " 重設。請切換至其他可用模型以繼續。") : (mod + " 的配额将于 " + dt + " 重置。请切换到其他可用模型以继续。"));
+        }
+        if (/^Compare responses from (\\d+) models side-by-side to find the best result\\.$/i.test(normText)) {
+            return normText.replace(/^Compare responses from (\\d+) models side-by-side to find the best result\\.$/i, (m, n) => USE_TW ? ("並排比較 " + n + " 個模型的回應以找出最佳結果。") : ("并排比较 " + n + " 个模型的回复以找出最佳结果。"));
+        }
+        if (/^The browser blocked the download of (.+)$/i.test(normText)) {
+            return normText.replace(/^The browser blocked the download of (.+)$/i, (m, f) => USE_TW ? ("瀏覽器已封鎖下載：" + f) : ("浏览器已阻止下载：" + f));
+        }
+        if (/^Clearing cookies and site data for (.+?) may sign you out of this site\\.$/i.test(normText)) {
+            return normText.replace(/^Clearing cookies and site data for (.+?) may sign you out of this site\\.$/i, (m, h) => USE_TW ? ("清除 " + h + " 的 Cookie 與網站資料可能會使您登出此網站。") : ("清除 " + h + " 的 Cookie 和网站数据可能会使您退出登录此网站。"));
+        }
+        if (/^Site data cleared for (.+)\\.$/i.test(normText)) {
+            return normText.replace(/^Site data cleared for (.+)\\.$/i, (m, h) => USE_TW ? ("已清除 " + h + " 的網站資料。") : ("已清除 " + h + " 的网站数据。"));
+        }
+        if (/^Could not clear site data for (.+)\\.$/i.test(normText)) {
+            return normText.replace(/^Could not clear site data for (.+)\\.$/i, (m, h) => USE_TW ? ("無法清除 " + h + " 的網站資料。") : ("无法清除 " + h + " 的网站数据。"));
+        }
+        if (/^Attackers might be trying to steal your information from (.+)$/i.test(normText)) {
+            return normText.replace(/^Attackers might be trying to steal your information from (.+)$/i, (m, h) => USE_TW ? ("攻擊者可能正試圖從 " + h + " 竊取您的資訊") : ("攻击者可能正试图从 " + h + " 窃取您的信息"));
+        }
+        if (/^You have (\\d+) conversations? in progress\\. Updating will cancel them and you'll need to manually restart them\\.$/i.test(normText)) {
+            return normText.replace(/^You have (\\d+) conversations? in progress\\. Updating will cancel them and you'll need to manually restart them\\.$/i, (m, n) => USE_TW ? ("您目前有 " + n + " 個對話正在進行中。更新將會取消它們，您需要手動重新啟動。") : ("您当前有 " + n + " 个会话正在进行中。更新将会取消它们，您需要手动重新启动。"));
+        }
+        if (/^You have (\\d+) conversations? in progress\\. Updating will interrupt them, and they will automatically resume once the update completes\\.$/i.test(normText)) {
+            return normText.replace(/^You have (\\d+) conversations? in progress\\. Updating will interrupt them, and they will automatically resume once the update completes\\.$/i, (m, n) => USE_TW ? ("您目前有 " + n + " 個對話正在進行中。更新將會暫時中斷它們，並於更新完成後自動恢復。") : ("您当前有 " + n + " 个会话正在进行中。更新将会暂时中断它们，并在更新完成后自动恢复。"));
+        }
+        if (/^Add bundle (.+)$/i.test(normText)) {
+            return normText.replace(/^Add bundle (.+)$/i, (m, x) => (USE_TW ? "新增套件組合 " : "添加捆绑包 ") + x);
+        }
+        if (/^Review (.+?) before installing$/i.test(normText)) {
+            return normText.replace(/^Review (.+?) before installing$/i, (m, x) => (USE_TW ? "安裝前檢閱 " : "安装前查看 ") + x);
+        }
+        if (/^Managed by the (.+?) (automation|plugin)$/i.test(normText)) {
+            return normText.replace(/^Managed by the (.+?) (automation|plugin)$/i, (m, x, k) => (USE_TW ? "由「" + x + "」" + (/plugin/i.test(k) ? "外掛程式" : "自動化") + "管理" : "由“" + x + "”" + (/plugin/i.test(k) ? "插件" : "自动化") + "管理"));
+        }
+        if (/^Connect an account for (.+?) so the agent can run automations\\.$/i.test(normText)) {
+            return normText.replace(/^Connect an account for (.+?) so the agent can run automations\\.$/i, (m, x) => USE_TW ? ("為 " + x + " 連線帳號，以便代理程式執行自動化任務。") : ("为 " + x + " 连接账号，以便智能体运行自动化任务。"));
+        }
+        if (/^Stream and control (.+?) directly in the side pane\\.$/i.test(normText)) {
+            return normText.replace(/^Stream and control (.+?) directly in the side pane\\.$/i, (m, x) => USE_TW ? ("直接在側邊面板串流並控制 " + x + "。") : ("直接在侧边面板流式传输并控制 " + x + "。"));
+        }
+        if (/^Microphone access for (.+?) was denied\\. Quit and reopen the app to be asked again\\.$/i.test(normText)) {
+            return normText.replace(/^Microphone access for (.+?) was denied\\. Quit and reopen the app to be asked again\\.$/i, (m, h) => USE_TW ? ("已拒絕 " + h + " 的麥克風存取權限。請結束並重新開啟應用程式以再次詢問。") : ("已拒绝 " + h + " 的麦克风访问权限。请退出并重新打开应用以再次询问。"));
+        }
+        if (/^Microphone access for (.+?) wasn't allowed\\.$/i.test(normText)) {
+            return normText.replace(/^Microphone access for (.+?) wasn't allowed\\.$/i, (m, h) => USE_TW ? ("未允許 " + h + " 的麥克風存取權限。") : ("未允许 " + h + " 的麦克风访问权限。"));
+        }
+        if (/^Microphone blocked\\. Allow in (.+)\\.$/i.test(normText)) {
+            return normText.replace(/^Microphone blocked\\. Allow in (.+)\\.$/i, (m, t) => USE_TW ? ("麥克風已被封鎖。請在 " + t + " 中允許。") : ("麦克风已被阻止。请在 " + t + " 中允许。"));
+        }
+        if (/^Relaunch (.+?) to finish Screen Recording\\.$/i.test(normText)) {
+            return normText.replace(/^Relaunch (.+?) to finish Screen Recording\\.$/i, (m, a) => USE_TW ? ("重新啟動 " + a + " 以完成螢幕錄製設定。") : ("重启 " + a + " 以完成屏幕录制设置。"));
+        }
+        if (/^(\\d+) (seconds?|minutes?|hours?|days?) ago$/i.test(normText)) {
+            return normText.replace(/^(\\d+) (seconds?|minutes?|hours?|days?) ago$/i, (m, n, u) => {
+                const ul = u.toLowerCase();
+                if (ul.startsWith('sec')) return n + (USE_TW ? " 秒前" : " 秒前");
+                if (ul.startsWith('min')) return n + (USE_TW ? " 分鐘前" : " 分钟前");
+                if (ul.startsWith('hour')) return n + (USE_TW ? " 小時前" : " 小时前");
+                return n + (USE_TW ? " 天前" : " 天前");
+            });
+        }
 
         return null;
     }
 
     const translateWithShortcut = smartTranslate;
 
+    const ATTR_LIST = ['placeholder', 'title', 'aria-label', 'aria-valuetext', 'aria-description', 'aria-roledescription', 'aria-errormessage', 'alt', 'data-tooltip', 'data-title'];
+
     function translateElementAttrs(el) {
         if (!el || el.nodeType !== Node.ELEMENT_NODE) return;
         const tag = el.tagName.toUpperCase();
         if (SKIP_TAGS.includes(tag)) return;
-        for (const attr of ['placeholder', 'title', 'aria-label', 'aria-valuetext', 'alt']) {
+        if (tag !== 'INPUT' && tag !== 'TEXTAREA' && isCodeOrEditor(el)) return;
+        const attrsToCheck = (tag === 'INPUT' && ['button', 'submit', 'reset'].includes((el.getAttribute('type') || '').toLowerCase()))
+            ? [...ATTR_LIST, 'value']
+            : ATTR_LIST;
+        for (const attr of attrsToCheck) {
             const v = el.getAttribute(attr);
             if (!v) continue;
             const t = norm(v);
@@ -1312,6 +1581,22 @@ function generateJs(preloadedDict) {
 
                 // 处理 FastPick / 列表底部的 "Show <N> more..." 复合节点
                 const elText = node.textContent ? node.textContent.trim() : '';
+                if (/^(?:Show more|Show submitted|Generation Steps)\\s*\\(\\d+\\)$/i.test(elText)) {
+                    const textChildren = Array.from(node.childNodes).filter(c => c.nodeType === Node.TEXT_NODE);
+                    if (textChildren.length >= 2) {
+                        const firstTc = textChildren[0];
+                        if (/^Show more \\($/i.test(firstTc.nodeValue)) {
+                            firstTc.nodeValue = USE_TW ? '顯示更多 (' : '显示更多 (';
+                            translatedValues.set(firstTc, firstTc.nodeValue);
+                        } else if (/^Show submitted \\($/i.test(firstTc.nodeValue)) {
+                            firstTc.nodeValue = USE_TW ? '顯示已送出 (' : '显示已提交 (';
+                            translatedValues.set(firstTc, firstTc.nodeValue);
+                        } else if (/^Generation Steps \\($/i.test(firstTc.nodeValue)) {
+                            firstTc.nodeValue = USE_TW ? '產生步驟 (' : '生成步骤 (';
+                            translatedValues.set(firstTc, firstTc.nodeValue);
+                        }
+                    }
+                }
                 if (/^Show\\s+\\d+\\s+more(?:\\.\\.\\.|…)?$/i.test(elText)) {
                     const textChildren = Array.from(node.childNodes).filter(c => c.nodeType === Node.TEXT_NODE);
                     if (textChildren.length >= 2) {
@@ -1360,7 +1645,11 @@ function generateJs(preloadedDict) {
 
                 let originalVal = node.nodeValue;
                 if (!originalVal || originalVal.trim().length < 1) return;
-                if (!/[A-Za-z]/.test(originalVal)) return;
+                if (translatedValues.get(node) === originalVal || checkedUnchanged.get(node) === originalVal) return;
+                if (!/[A-Za-z]/.test(originalVal)) {
+                    checkedUnchanged.set(node, originalVal);
+                    return;
+                }
 
                 // 处理 FastPick / 列表底部由于 React 节点拆分导致的 "Show ", num, " more..." 分段文本
                 const parentText = node.parentElement && node.parentElement.textContent ? node.parentElement.textContent.trim() : '';
@@ -1933,12 +2222,14 @@ function generateJs(preloadedDict) {
                     });
                 } else if (valNorm.length > 15) {
                     // 2. 长句子串滑动替换与末尾截断智能匹配 (仅当原句带有省略号截断时，才允许基于长前缀匹配)
+                    let longHits = 0;
                     for (const [key, translated] of longEntries) {
-                        if (key.length > 15 && valNorm.includes(key)) {
+                        if (key.length > 15 && newVal.includes(key)) {
                             newVal = newVal.split(key).join(translated);
-                            break;
-                        } else if ((valNorm.endsWith('...') || valNorm.endsWith('…')) && valNorm.length >= 35) {
-                            const cleanVal = valNorm.replace(/(\.\.\.|…)$/, '').trim().toLowerCase();
+                            longHits++;
+                            if (longHits >= 3) break;
+                        } else if (longHits === 0 && (valNorm.endsWith('...') || valNorm.endsWith('…')) && valNorm.length >= 35) {
+                            const cleanVal = valNorm.replace(/(\\.\\.\\.|…)$/, '').trim().toLowerCase();
                             if (cleanVal.length >= 30 && key.toLowerCase().startsWith(cleanVal)) {
                                 newVal = translated;
                                 break;
@@ -1968,6 +2259,8 @@ function generateJs(preloadedDict) {
                 if (newVal !== originalVal) {
                     translatedValues.set(node, newVal);
                     node.nodeValue = newVal;
+                } else {
+                    checkedUnchanged.set(node, originalVal);
                 }
             }
         } catch (e) {}
@@ -1989,9 +2282,18 @@ function generateJs(preloadedDict) {
         }
     });
 
-    const obsOpts = { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['placeholder', 'title', 'aria-label', 'aria-valuetext', 'alt'] };
+    const obsOpts = { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ATTR_LIST };
+
+    function translateDocumentTitle() {
+        try {
+            if (!document.title) return;
+            const t = smartTranslate(document.title);
+            if (t && t !== document.title) document.title = t;
+        } catch (e) {}
+    }
 
     const startEngine = () => {
+        translateDocumentTitle();
         const target = document.body || document.documentElement;
         if (target) {
             try {
@@ -2418,7 +2720,7 @@ function detectInstallationDir(manualDir) {
         ];
         for (const root of registryRoots) {
             try {
-                const output = child_process.execSync(`reg query "${root}" /s /f Antigravity /d`, { encoding: 'utf-8', stdio: 'pipe', windowsHide: true });
+                const output = child_process.execSync(`cmd /d /c "chcp 65001>nul && reg query \\"${root}\\" /s /f Antigravity /d"`, { encoding: 'utf-8', stdio: 'pipe', windowsHide: true });
                 for (const line of output.split(/\r?\n/)) {
                     const match = line.match(/^\s*(InstallLocation|DisplayIcon)\s+REG_\w+\s+(.+)$/i);
                     if (!match) continue;
@@ -2490,6 +2792,23 @@ function cleanElectronCache() {
                 cleanedCount++;
             } catch (e) {}
         }
+    }
+    const partitionsDir = path.join(appSupportDir, 'Partitions');
+    if (fs.existsSync(partitionsDir)) {
+        try {
+            for (const sub of fs.readdirSync(partitionsDir)) {
+                const subDir = path.join(partitionsDir, sub);
+                for (const c of ['Cache', 'Code Cache', 'GPUCache']) {
+                    const p = path.join(subDir, c);
+                    if (fs.existsSync(p)) {
+                        try {
+                            fs.rmSync(p, { recursive: true, force: true });
+                            cleanedCount++;
+                        } catch (e) {}
+                    }
+                }
+            }
+        } catch (e) {}
     }
     if (cleanedCount > 0) {
         console.log(`[缓存] 已自动清理 ${cleanedCount} 个应用缓存目录，避免新旧版本字节码冲突。`);
@@ -2611,7 +2930,7 @@ function install20(resourcesDir) {
             `[备份] 检测到全新官方原版 (${asarStatus.version})，正在同步创建官方备份包: ${bakPath} ...`
         ));
         try {
-            fs.copyFileSync(asarPath, bakPath);
+            copyFileSyncWithRetry(asarPath, bakPath);
             console.log(msg(`[備份] 備份成功！`, `[备份] 备份成功！`));
         } catch (e) {
             console.error(msg(`[錯誤] 建立備份失敗: ${e.message}`, `[错误] 创建备份失败: ${e.message}`));
@@ -2644,7 +2963,17 @@ function install20(resourcesDir) {
         'dist/tray.js',
         'dist/loadingOverlay.js',
         'dist/updater.js',
-        'dist/main.js'
+        'dist/main.js',
+        'dist/ipcHandlers.js',
+        'dist/wsl.js',
+        'dist/provisionSplash.js',
+        'dist/ideInstall/wizardHtml.js',
+        'dist/deviceChooser.js',
+        'dist/webauthn.js',
+        'dist/webviewPopupSecurity.js',
+        'dist/remote/disconnectedPage.js',
+        'dist/remote/sshPrompts.js',
+        'dist/remote/signInCallback.js'
     ];
     let extracted;
     try {
@@ -2735,7 +3064,19 @@ function install20(resourcesDir) {
         'Connect to WSL in New Window': '在新視窗中連線至 WSL',
         'Connect to Host': '連線至主機',
         'Connect to Host in New Window': '在新視窗中連線至主機',
-        'Version': '版本'
+        'Version': '版本',
+        'Paste and Match Style': '貼上並符合樣式',
+        'Delete': '刪除',
+        'Speech': '語音',
+        'Start Speaking': '開始朗讀',
+        'Stop Speaking': '停止朗讀',
+        'Bring All to Front': '將此程式所有視窗移至最前',
+        'Emoji & Symbols': '表情符號與符號',
+        'Learn More': '深入了解',
+        'Toggle Spell Checker': '切換拼字檢查',
+        'Spelling and Grammar': '拼字與文法',
+        'Substitutions': '替代',
+        'Transformations': '轉換'
     }` : `{
         'File': '文件',
         'Edit': '编辑',
@@ -2794,7 +3135,19 @@ function install20(resourcesDir) {
         'Connect to WSL in New Window': '在新窗口中连接到 WSL',
         'Connect to Host': '连接到主机',
         'Connect to Host in New Window': '在新窗口中连接到主机',
-        'Version': '版本'
+        'Version': '版本',
+        'Paste and Match Style': '粘贴并匹配样式',
+        'Delete': '删除',
+        'Speech': '语音',
+        'Start Speaking': '开始朗读',
+        'Stop Speaking': '停止朗读',
+        'Bring All to Front': '前置全部窗口',
+        'Emoji & Symbols': '表情与符号',
+        'Learn More': '了解更多',
+        'Toggle Spell Checker': '切换拼写检查',
+        'Spelling and Grammar': '拼写和语法',
+        'Substitutions': '替换',
+        'Transformations': '转换'
     }`};
     function translateMenu(items) {
         for (const item of items) {
@@ -2845,21 +3198,39 @@ function install20(resourcesDir) {
     }`});
     if (menu && Array.isArray(menu.items)) {
         const origItemsFind = menu.items.find.bind(menu.items);
+        const _topMap = {
+            'File': ['檔案', '檔案(&F)', '文件', '文件(&F)'],
+            'Edit': ['編輯', '編輯(&E)', '编辑', '编辑(&E)'],
+            'View': ['檢視', '檢視(&V)', '视图', '视图(&V)'],
+            'Window': ['視窗', '視窗(&W)', '窗口', '窗口(&W)'],
+            'Help': ['說明', '說明(&H)', '帮助', '帮助(&H)']
+        };
         menu.items.find = function(pred, thisArg) {
             const res = origItemsFind(pred, thisArg);
             if (res) return res;
             if (typeof pred === 'function') {
-                return origItemsFind((it) => it && (it.label === '檔案' || it.label === '檔案(&F)' || it.label === '文件' || it.label === '文件(&F)') && (() => { try { return pred({ ...it, label: 'File' }) || pred({ ...it, label: '&File' }); } catch (e) { return false; } })(), thisArg);
+                return origItemsFind((it) => {
+                    if (!it) return false;
+                    for (const [enKey, zhList] of Object.entries(_topMap)) {
+                        if (zhList.includes(it.label)) {
+                            try {
+                                if (pred({ ...it, label: enKey }) || pred({ ...it, label: '&' + enKey })) return true;
+                            } catch (e) {}
+                        }
+                    }
+                    return false;
+                }, thisArg);
             }
             return res;
         };
-        const fileItem = origItemsFind((it) => it && (it.label === 'File' || it.label === '&File'));
-        if (fileItem && fileItem.submenu && typeof fileItem.submenu.insert === 'function') {
-            const origInsert = fileItem.submenu.insert.bind(fileItem.submenu);
-            fileItem.submenu.insert = function(pos, mi) {
-                try { if (mi) translateMenu([mi]); } catch (e) {}
-                return origInsert(pos, mi);
-            };
+        for (const topItem of menu.items) {
+            if (topItem && topItem.submenu && typeof topItem.submenu.insert === 'function') {
+                const origInsert = topItem.submenu.insert.bind(topItem.submenu);
+                topItem.submenu.insert = function(pos, mi) {
+                    try { if (mi) translateMenu([mi]); } catch (e) {}
+                    return origInsert(pos, mi);
+                };
+            }
         }
     }
     translateMenu(menu.items);
@@ -2911,10 +3282,15 @@ function install20(resourcesDir) {
             `function insertTrayMenuItem(position, options) {
     /* --- TRAY TRANSLATION START --- */
     try {
-        if (options && options.label) {
-            const _trayDynamicMap = ${USE_TW ? `{ 'Connect to WSL': '連線至 WSL', 'Reopen Locally': '在本機重新開啟' }` : `{ 'Connect to WSL': '连接到 WSL', 'Reopen Locally': '在本地重新打开' }`};
-            if (_trayDynamicMap[options.label]) options = { ...options, label: _trayDynamicMap[options.label] };
-        }
+        const _trayDynamicMap = ${USE_TW ? `{ 'Connect to WSL': '連線至 WSL', 'Reopen Locally': '在本機重新開啟' }` : `{ 'Connect to WSL': '连接到 WSL', 'Reopen Locally': '在本地重新打开' }`};
+        const _trTrayOpt = (opt) => {
+            if (!opt || typeof opt !== 'object') return opt;
+            const copy = { ...opt };
+            if (copy.label && _trayDynamicMap[copy.label]) copy.label = _trayDynamicMap[copy.label];
+            if (Array.isArray(copy.submenu)) copy.submenu = copy.submenu.map(_trTrayOpt);
+            return copy;
+        };
+        options = _trTrayOpt(options);
     } catch (_) {}
     /* --- TRAY TRANSLATION END --- */`
         );
@@ -2928,11 +3304,13 @@ function install20(resourcesDir) {
         const replacementText = USE_TW
             ? '<div class="text">正在載入 Antigravity…</div>'
             : '<div class="text">正在加载 Antigravity…</div>';
-        loadingContent = loadingContent
+        const patchedLoading = loadingContent
             .replace('<div class="text">Loading Antigravity</div>', replacementText)
             .replace('<div class="text">反重力引擎已啟動，正在努力擺脫地心引力...</div>', replacementText)
             .replace('<div class="text">反重力引擎已启动，正在努力摆脱地心引力...</div>', replacementText);
-        replacements['dist/loadingOverlay.js'] = loadingContent;
+        if (patchedLoading !== loadingContent) {
+            replacements['dist/loadingOverlay.js'] = patchedLoading;
+        }
     }
 
     // 3.4 注入 updater.js 與 main.js 原生對話框
@@ -3113,7 +3491,207 @@ function install20(resourcesDir) {
             `showErrorBox('Startup failed', msg)`,
             USE_TW ? `showErrorBox('啟動失敗', msg)` : `showErrorBox('启动失败', msg)`
         );
+        mainContent = mainContent.replace(
+            "label: 'New Window',",
+            USE_TW ? "label: '開新視窗'," : "label: '新建窗口',"
+        );
+        mainContent = mainContent.replace(
+            "`language_server binary not found at:\\n${languageServer_1.LS_BINARY}\\n\\nPlease build set a valid location.`",
+            USE_TW ? "`找不到 language_server 執行檔：\\n${languageServer_1.LS_BINARY}\\n\\n請建置或設定有效的位置。`" : "`未找到 language_server 可执行文件：\\n${languageServer_1.LS_BINARY}\\n\\n请构建或设置有效的位置。`"
+        );
+        mainContent = mainContent.replace(
+            "`Failed to install the server into WSL distro \"${WSL_DISTRO}\":\\n${err.message}`",
+            USE_TW ? "`無法將伺服器安裝至 WSL 發行版「${WSL_DISTRO}」：\\n${err.message}`" : "`无法将服务器安装到 WSL 发行版“${WSL_DISTRO}”：\\n${err.message}`"
+        );
         replacements['dist/main.js'] = mainContent;
+    }
+
+    // 3.5 注入擴充 Electron 原生模組（對話框、右鍵選單、系統通知、WSL/精靈/Passkey/SSH）
+    if (extracted['dist/ipcHandlers.js']) {
+        let ipc = extracted['dist/ipcHandlers.js'];
+        ipc = ipc.replace(/\n?\s*\/\* --- IPC TRANSLATION START --- \*\/[\s\S]*?\/\* --- IPC TRANSLATION END --- \*\//g, '');
+        ipc = ipc.replace("title: 'Open workspace',", USE_TW ? "title: '開啟工作區'," : "title: '打开工作区',");
+        ipc = ipc.replace("title: 'Open workspaces',", USE_TW ? "title: '開啟多個工作區'," : "title: '打开多个工作区',");
+        ipc = ipc.replace("title: 'Select Download Folder',", USE_TW ? "title: '選擇下載資料夾'," : "title: '选择下载文件夹',");
+        ipc = ipc.replace("showErrorBox('Cannot open folder',", USE_TW ? "showErrorBox('無法開啟資料夾'," : "showErrorBox('无法打开文件夹',");
+        ipc = ipc.replace("message: 'Folder is on the Windows filesystem',", USE_TW ? "message: '資料夾位於 Windows 檔案系統上'," : "message: '文件夹位于 Windows 文件系统上',");
+
+        const ipcHelper = `
+/* --- IPC TRANSLATION START --- */
+const _ipcCtxMap = ${USE_TW ? `{
+    'Open in Browser (Default)': '在瀏覽器中開啟（預設）',
+    'Open System Browser': '開啟系統瀏覽器',
+    'Open in File Explorer': '在檔案總管中開啟',
+    'Show in File Explorer': '在檔案總管中顯示',
+    'Reveal in Finder': '在 Finder 中顯示',
+    'Copy': '複製', 'Cut': '剪下', 'Paste': '貼上', 'Select All': '全選',
+    'Copy Link': '複製連結', 'Copy Image': '複製圖片', 'Save Image As...': '另存圖片...',
+    'Download image': '下載圖片', 'Download video': '下載影片',
+    'Reload': '重新載入', 'Inspect Element': '檢查元素',
+    'Close': '關閉', 'Delete': '刪除', 'Rename': '重新命名', 'Cancel': '取消'
+}` : `{
+    'Open in Browser (Default)': '在浏览器中打开（默认）',
+    'Open System Browser': '打开系统浏览器',
+    'Open in File Explorer': '在文件资源管理器中打开',
+    'Show in File Explorer': '在文件资源管理器中显示',
+    'Reveal in Finder': '在访达中显示',
+    'Copy': '复制', 'Cut': '剪切', 'Paste': '粘贴', 'Select All': '全选',
+    'Copy Link': '复制链接', 'Copy Image': '复制图片', 'Save Image As...': '另存图片...',
+    'Download image': '下载图片', 'Download video': '下载视频',
+    'Reload': '重新加载', 'Inspect Element': '检查元素',
+    'Close': '关闭', 'Delete': '删除', 'Rename': '重命名', 'Cancel': '取消'
+}`};
+function _trIpcLabel(lbl) {
+    if (!lbl || typeof lbl !== 'string') return lbl;
+    if (_ipcCtxMap[lbl]) return _ipcCtxMap[lbl];
+    if (lbl.endsWith(' (Default)')) {
+        const base = lbl.slice(0, -10);
+        return (_ipcCtxMap[base] || base) + ${USE_TW ? "'（預設）'" : "'（默认）'"};
+    }
+    return lbl;
+}
+function _trIpcNotif(opts) {
+    if (!opts || typeof opts !== 'object') return opts;
+    const _nMap = ${USE_TW ? `{
+        'Requesting your permission in Terminal:': '正在終端機中請求您的權限：',
+        'Requesting your permission to open URL:': '正在請求您的權限以開啟網址：',
+        'The agent is waiting for your input.': '代理程式正在等待您的輸入。',
+        'Subagent needs approval': '子代理需要核准'
+    }` : `{
+        'Requesting your permission in Terminal:': '正在终端中请求您的权限：',
+        'Requesting your permission to open URL:': '正在请求您的权限以打开网址：',
+        'The agent is waiting for your input.': '智能体正在等待您的输入。',
+        'Subagent needs approval': '子智能体需要审批'
+    }`};
+    const out = { ...opts };
+    if (out.title && _nMap[out.title]) out.title = _nMap[out.title];
+    if (out.body && _nMap[out.body]) out.body = _nMap[out.body];
+    return out;
+}
+/* --- IPC TRANSLATION END --- */
+`;
+        if (ipc.includes('function buildContextMenuTemplate(')) {
+            ipc = ipc.replace('function buildContextMenuTemplate(', ipcHelper + '\nfunction buildContextMenuTemplate(');
+            ipc = ipc.replace(/label: item\.label \?\? ''/g, "label: _trIpcLabel(item.label ?? '')");
+            ipc = ipc.replace(
+                /const notification = new electron_1\.Notification\(\{([\s\S]*?)\}\);/,
+                "const notification = new electron_1.Notification(_trIpcNotif({$1}));"
+            );
+        }
+        if (ipc !== extracted['dist/ipcHandlers.js']) replacements['dist/ipcHandlers.js'] = ipc;
+    }
+
+    if (extracted['dist/wsl.js']) {
+        let wsl = extracted['dist/wsl.js'];
+        wsl = wsl.replace(
+            '`This folder belongs to the WSL distro "${unc[1]}", but this window is connected to "${distro}".`',
+            USE_TW ? '`此資料夾屬於 WSL 發行版「${unc[1]}」，但目前視窗連線至「${distro}」。`' : '`此文件夹属于 WSL 发行版“${unc[1]}”，但当前窗口连接到“${distro}”。`'
+        );
+        wsl = wsl.replace(
+            "'This folder is on the Windows filesystem. Accessing it from WSL (via /mnt) can be slow — for best performance keep projects inside the WSL filesystem.'",
+            USE_TW ? "'此資料夾位於 Windows 檔案系統上。從 WSL（透過 /mnt）存取可能會較慢 — 為獲得最佳效能，請將專案保留在 WSL 檔案系統內。'" : "'此文件夹位于 Windows 文件系统上。从 WSL（通过 /mnt）访问可能会较慢 — 为获得最佳性能，请将项目保留在 WSL 文件系统内。'"
+        );
+        wsl = wsl.replace(
+            '`This location cannot be opened in WSL: ${winPath}`',
+            USE_TW ? '`無法在 WSL 中開啟此位置：${winPath}`' : '`无法在 WSL 中打开此位置：${winPath}`'
+        );
+        wsl = wsl.replace(
+            "'Downloading the Antigravity binary\\u2026'",
+            USE_TW ? "'正在下載 Antigravity 執行檔…'" : "'正在下载 Antigravity 可执行文件…'"
+        );
+        wsl = wsl.replace(
+            '`Installing into ${distro}\\u2026`',
+            USE_TW ? '`正在安裝至 ${distro}…`' : '`正在安装到 ${distro}…`'
+        );
+        if (wsl !== extracted['dist/wsl.js']) replacements['dist/wsl.js'] = wsl;
+    }
+
+    if (extracted['dist/provisionSplash.js']) {
+        let ps = extracted['dist/provisionSplash.js'];
+        ps = ps.replace(
+            'Setting up WSL: ${escapeHtml(distro)}',
+            USE_TW ? '正在設定 WSL：${escapeHtml(distro)}' : '正在设置 WSL：${escapeHtml(distro)}'
+        );
+        if (ps !== extracted['dist/provisionSplash.js']) replacements['dist/provisionSplash.js'] = ps;
+    }
+
+    if (extracted['dist/ideInstall/wizardHtml.js']) {
+        let wh = extracted['dist/ideInstall/wizardHtml.js'];
+        wh = wh.replace('<title>Welcome to Antigravity</title>', USE_TW ? '<title>歡迎使用 Antigravity</title>' : '<title>欢迎使用 Antigravity</title>');
+        wh = wh.replace('>Setting up…<', USE_TW ? '>正在設定…<' : '>正在设置…<');
+        wh = wh.replace('<h1>Welcome to the new Antigravity!</h1>', USE_TW ? '<h1>歡迎使用全新 Antigravity！</h1>' : '<h1>欢迎使用全新 Antigravity！</h1>');
+        wh = wh.replace(
+            "<p>Antigravity has been redesigned to put agents first with new capabilities. If you'd still like a code editor, you can download it as a separate app named <b>Antigravity IDE</b>.</p>",
+            USE_TW ? '<p>Antigravity 已重新設計，以代理程式為核心並帶來全新能力。如果您仍需要程式碼編輯器，可另外下載名為 <b>Antigravity IDE</b> 的獨立應用程式。</p>' : '<p>Antigravity 已重新设计，以智能体为核心并带来全新能力。如果您仍需要代码编辑器，可另外下载名为 <b>Antigravity IDE</b> 的独立应用。</p>'
+        );
+        wh = wh.replace('<span>Download the Antigravity IDE</span>', USE_TW ? '<span>下載 Antigravity IDE</span>' : '<span>下载 Antigravity IDE</span>');
+        wh = wh.replace('Explore the new Antigravity', USE_TW ? '探索全新 Antigravity' : '探索全新 Antigravity');
+        if (wh !== extracted['dist/ideInstall/wizardHtml.js']) replacements['dist/ideInstall/wizardHtml.js'] = wh;
+    }
+
+    if (extracted['dist/deviceChooser.js']) {
+        let dc = extracted['dist/deviceChooser.js'];
+        dc = dc.replace("hid: 'HID device',", USE_TW ? "hid: 'HID 裝置'," : "hid: 'HID 设备',");
+        dc = dc.replace("usb: 'USB device',", USE_TW ? "usb: 'USB 裝置'," : "usb: 'USB 设备',");
+        dc = dc.replace("serial: 'serial port',", USE_TW ? "serial: '序列埠'," : "serial: '串口',");
+        dc = dc.replace("title: 'Connect a device',", USE_TW ? "title: '連接裝置'," : "title: '连接设备',");
+        dc = dc.replace("message: `${origin} wants to connect to a ${KIND_NOUNS[kind]}`,", USE_TW ? "message: `${origin} 想要連接至 ${KIND_NOUNS[kind]}`," : "message: `${origin} 想要连接到 ${KIND_NOUNS[kind]}`,");
+        dc = dc.replace("? 'Select a device:'", USE_TW ? "? '請選擇裝置：'" : "? '请选择设备：'");
+        dc = dc.replace(": 'No compatible devices found.',", USE_TW ? ": '找不到相容的裝置。'," : ": '未找到兼容的设备。',");
+        dc = dc.replace("buttons: [...snapshot.map(({ label }) => label), 'Cancel'],", USE_TW ? "buttons: [...snapshot.map(({ label }) => label), '取消']," : "buttons: [...snapshot.map(({ label }) => label), '取消'],");
+        if (dc !== extracted['dist/deviceChooser.js']) replacements['dist/deviceChooser.js'] = dc;
+    }
+
+    if (extracted['dist/webauthn.js']) {
+        let wa = extracted['dist/webauthn.js'];
+        wa = wa.replace("title: 'Choose a Passkey',", USE_TW ? "title: '選擇通行金鑰 (Passkey)'," : "title: '选择通行密钥 (Passkey)',");
+        wa = wa.replace("message: `Sign in to ${rpLabel}`,", USE_TW ? "message: `登入 ${rpLabel}`," : "message: `登录 ${rpLabel}`,");
+        wa = wa.replace("detail: 'Select a passkey account to continue:',", USE_TW ? "detail: '請選擇一個通行金鑰帳號以繼續：'," : "detail: '请选择一个通行密钥账号以继续：',");
+        wa = wa.replace("buttons: [...accountLabels, 'Cancel'],", USE_TW ? "buttons: [...accountLabels, '取消']," : "buttons: [...accountLabels, '取消'],");
+        if (wa !== extracted['dist/webauthn.js']) replacements['dist/webauthn.js'] = wa;
+    }
+
+    if (extracted['dist/webviewPopupSecurity.js']) {
+        let wps = extracted['dist/webviewPopupSecurity.js'];
+        wps = wps.replace("insecure: 'Not secure',", USE_TW ? "insecure: '不安全'," : "insecure: '不安全',");
+        wps = wps.replace("dangerous: '⚠ Not secure',", USE_TW ? "dangerous: '⚠ 不安全'," : "dangerous: '⚠ 不安全',");
+        wps = wps.replace("'Your connection to this site is not secure',", USE_TW ? "'您與此網站的連線並不安全'," : "'您与此网站的连接不安全',");
+        wps = wps.replace("'Connection is secure',", USE_TW ? "'連線安全'," : "'连接安全',");
+        wps = wps.replace("['Connection security information is not available for this page']", USE_TW ? "['此頁面的連線安全資訊無法使用']" : "['此页面的连接安全信息不可用']");
+        wps = wps.replace("state.level === 'secure' ? 'Certificate is valid' : 'Certificate details'", USE_TW ? "state.level === 'secure' ? '憑證有效' : '憑證詳細資料'" : "state.level === 'secure' ? '证书有效' : '证书详情'");
+        wps = wps.replace("label: 'Connection info…',", USE_TW ? "label: '連線資訊…'," : "label: '连接信息…',");
+        wps = wps.replace("title: 'Connection info',", USE_TW ? "title: '連線資訊'," : "title: '连接信息',");
+        wps = wps.replace("buttons: ['OK'],", USE_TW ? "buttons: ['確定']," : "buttons: ['确定'],");
+        if (wps !== extracted['dist/webviewPopupSecurity.js']) replacements['dist/webviewPopupSecurity.js'] = wps;
+    }
+
+    if (extracted['dist/remote/disconnectedPage.js']) {
+        let dp = extracted['dist/remote/disconnectedPage.js'];
+        dp = dp.replace("reconnect: 'Reconnect',", USE_TW ? "reconnect: '重新連線'," : "reconnect: '重新连接',");
+        dp = dp.replace("stop: 'Stop Server',", USE_TW ? "stop: '停止伺服器'," : "stop: '停止服务器',");
+        dp = dp.replace("close: 'Close',", USE_TW ? "close: '關閉'," : "close: '关闭',");
+        dp = dp.replace("? `Reconnecting to ${host}…`", USE_TW ? "? `正在重新連線至 ${host}…`" : "? `正在重新连接到 ${host}…`");
+        dp = dp.replace(": `Disconnected from ${host}`;", USE_TW ? ": `已與 ${host} 中斷連線`;" : ": `已与 ${host} 断开连接`;");
+        if (dp !== extracted['dist/remote/disconnectedPage.js']) replacements['dist/remote/disconnectedPage.js'] = dp;
+    }
+
+    if (extracted['dist/remote/sshPrompts.js']) {
+        let sp = extracted['dist/remote/sshPrompts.js'];
+        sp = sp.replace('<p class="context">Connecting to <span id="label"></span></p>', USE_TW ? '<p class="context">正在連線至 <span id="label"></span></p>' : '<p class="context">正在连接到 <span id="label"></span></p>');
+        sp = sp.replace('Asked again: your last answer may not have worked.', USE_TW ? '再次詢問：您上次的輸入可能無效。' : '再次询问：您上次的输入可能无效。');
+        sp = sp.replace("That's too long.", USE_TW ? '內容過長。' : '内容过长。');
+        sp = sp.replace('>Cancel</button><button id="continue" class="primary">Continue</button>', USE_TW ? '>取消</button><button id="continue" class="primary">繼續</button>' : '>取消</button><button id="continue" class="primary">继续</button>');
+        if (sp !== extracted['dist/remote/sshPrompts.js']) replacements['dist/remote/sshPrompts.js'] = sp;
+    }
+
+    if (extracted['dist/remote/signInCallback.js']) {
+        let sc = extracted['dist/remote/signInCallback.js'];
+        sc = sc.replace(
+            "page('You have successfully authenticated.', 'You can close this tab and return to Antigravity.')",
+            USE_TW ? "page('您已成功驗證身分。', '您可以關閉此分頁並返回 Antigravity。')" : "page('您已成功通过身份验证。', '您可以关闭此标签页并返回 Antigravity。')"
+        );
+        sc = sc.replaceAll("page(\"Sign-in didn't finish\",", USE_TW ? "page('登入未完成'," : "page('登录未完成',");
+        if (sc !== extracted['dist/remote/signInCallback.js']) replacements['dist/remote/signInCallback.js'] = sc;
     }
 
     // 4. 手術式重新封裝 ASAR（優先原子替換，自動／接管模式嚴禁熱覆寫）
@@ -3123,7 +3701,7 @@ function install20(resourcesDir) {
     try {
         surgicalPatchAsar(sourceAsarPath, tempAsarPath, replacements);
         const installDirFromRes = path.dirname(resourcesDir);
-        const maxRenameTries = IS_AUTO_MODE ? 1 : (IS_TAKEOVER_POST_UPDATE ? 15 : 5);
+        const maxRenameTries = IS_AUTO_MODE ? 5 : (IS_TAKEOVER_POST_UPDATE ? 15 : 5);
         let renamed = false;
         let lastRenameErr = null;
         for (let attempt = 1; attempt <= maxRenameTries; attempt++) {
@@ -3484,7 +4062,7 @@ function buildUpdateWatchdogVbs() {
         '',
         'Sub WriteWatchdogLog(text)',
         '    On Error Resume Next',
-        '    Dim ts, ls, fInfo',
+        '    Dim ts, ls, fInfo, lineStr, hasNonAscii, idx, chCode',
         '    If fso.FileExists(logPath) Then',
         '        Set fInfo = fso.GetFile(logPath)',
         '        If Err.Number = 0 And fInfo.Size > 262144 Then',
@@ -3495,10 +4073,42 @@ function buildUpdateWatchdogVbs() {
         '        Err.Clear',
         '    End If',
         '    ts = Year(Now) & "-" & Right("0" & Month(Now), 2) & "-" & Right("0" & Day(Now), 2) & " " & Right("0" & Hour(Now), 2) & ":" & Right("0" & Minute(Now), 2) & ":" & Right("0" & Second(Now), 2)',
-        '    Set ls = fso.OpenTextFile(logPath, 8, True)',
-        '    If Err.Number = 0 Then',
-        '        ls.WriteLine "[" & ts & "] [WATCHDOG] " & text',
-        '        ls.Close',
+        '    lineStr = "[" & ts & "] [WATCHDOG] " & text',
+        '    hasNonAscii = False',
+        '    For idx = 1 To Len(lineStr)',
+        '        chCode = AscW(Mid(lineStr, idx, 1))',
+        '        If chCode < 0 Or chCode > 127 Then',
+        '            hasNonAscii = True',
+        '            Exit For',
+        '        End If',
+        '    Next',
+        '    If Not hasNonAscii Then',
+        '        Set ls = fso.OpenTextFile(logPath, 8, True)',
+        '        If Err.Number = 0 Then',
+        '            ls.WriteLine lineStr',
+        '            ls.Close',
+        '        End If',
+        '    Else',
+        '        Dim stm, existingTxt',
+        '        existingTxt = ""',
+        '        If fso.FileExists(logPath) Then',
+        '            Set stm = CreateObject("ADODB.Stream")',
+        '            stm.Type = 2',
+        '            stm.Charset = "utf-8"',
+        '            stm.Open',
+        '            stm.LoadFromFile logPath',
+        '            If Err.Number = 0 And Not stm.EOS Then existingTxt = stm.ReadText(-1)',
+        '            stm.Close',
+        '            Err.Clear',
+        '        End If',
+        '        Set stm = CreateObject("ADODB.Stream")',
+        '        stm.Type = 2',
+        '        stm.Charset = "utf-8"',
+        '        stm.Open',
+        '        If existingTxt <> "" Then stm.WriteText existingTxt',
+        '        stm.WriteText lineStr & vbCrLf',
+        '        stm.SaveToFile logPath, 2',
+        '        stm.Close',
         '    End If',
         '    Err.Clear',
         'End Sub',
@@ -3911,15 +4521,28 @@ function buildUpdateWatchdogVbs() {
         '            Else',
         '                attempt = attempt + 1',
         '                If (needRelaunch Or didTakeover) And Not HasAppRunningInDir(installDir) Then',
+        '                    Dim rcLaunch, launchedOk, shellApp',
+        '                    launchedOk = False',
         '                    If fso.FileExists(launchVbsPath) Then',
         '                        Err.Clear',
-        '                        sh.Run """" & wscriptExe & """ //B //Nologo """ & launchVbsPath & """ """ & exePath & """ """ & installDir & """", 0, True',
-        '                    Else',
+        '                        rcLaunch = sh.Run("""" & wscriptExe & """ //B //Nologo """ & launchVbsPath & """ """ & exePath & """ """ & installDir & """", 0, True)',
+        '                        If Err.Number = 0 And rcLaunch = 0 Then launchedOk = True',
         '                        Err.Clear',
-        '                        sh.Run """" & exePath & """", 1, False',
         '                    End If',
-        '                    Err.Clear',
-        '                    WriteWatchdogLog "Verified localized on attempt " & attempt & "; launched Antigravity GUI."',
+        '                    If Not launchedOk Then',
+        '                        Err.Clear',
+        '                        Set shellApp = CreateObject("Shell.Application")',
+        '                        If Err.Number = 0 Then',
+        '                            shellApp.ShellExecute exePath, "", installDir, "open", 1',
+        '                            If Err.Number = 0 Then launchedOk = True',
+        '                        End If',
+        '                        Err.Clear',
+        '                    End If',
+        '                    If launchedOk Then',
+        '                        WriteWatchdogLog "Verified localized on attempt " & attempt & "; launched Antigravity GUI."',
+        '                    Else',
+        '                        WriteWatchdogLog "Verified localized on attempt " & attempt & "; failed to launch Antigravity GUI."',
+        '                    End If',
         '                Else',
         '                    WriteWatchdogLog "Verified localized on attempt " & attempt & "; already running or no launch needed."',
         '                End If',
@@ -4521,7 +5144,7 @@ function main() {
         if (!st.valid) {
             process.exit(1);
         }
-        const needsPatch = !st.isLocalized || st.installedLang !== targetLang || (process.platform === 'win32' && !st.hasUpdaterHook);
+        const needsPatch = !st.isLocalized || st.installedLang !== targetLang || (process.platform === 'win32' && !st.hasLatestUpdaterHook);
         process.exit(needsPatch ? 10 : 0);
     }
 
@@ -4553,7 +5176,7 @@ function main() {
         }
         console.log(msg(`- 當前進程狀態: Antigravity=${procSt.appRunning ? '運行中' : '未運行'}, 更新安裝器=${procSt.updaterRunning ? '運行中' : '未運行'}`,
                         `- 当前进程状态: Antigravity=${procSt.appRunning ? '运行中' : '未运行'}, 更新安装器=${procSt.updaterRunning ? '运行中' : '未运行'}`));
-        const fullyReady = st.valid && st.isLocalized && st.installedLang === targetLang && (process.platform !== 'win32' || (st.hasUpdaterHook && watchdogReady && taskReady));
+        const fullyReady = st.valid && st.isLocalized && st.installedLang === targetLang && (process.platform !== 'win32' || (st.hasLatestUpdaterHook && watchdogReady && taskReady));
         process.exit(fullyReady ? 0 : 2);
     }
 
@@ -4668,7 +5291,7 @@ function main() {
     }
 
     if (!success) {
-        process.exit(IS_AUTO_MODE ? 0 : 1);
+        process.exit(1);
     }
     process.exit(0);
 }

@@ -2,6 +2,7 @@
 setlocal
 chcp 65001 >nul <nul
 cd /d "%~dp0"
+set "SCRIPT_DIR=%~dp0"
 
 set "HAS_CHECK="
 set "HAS_NOWAIT="
@@ -20,7 +21,7 @@ if not exist "%ANTIGRAVITY_EXE%" set "ANTIGRAVITY_EXE=%ProgramFiles%\Antigravity
 if not exist "%ANTIGRAVITY_EXE%" set "ANTIGRAVITY_EXE=%ProgramFiles(x86)%\Antigravity\Antigravity.exe"
 if not exist "%ANTIGRAVITY_EXE%" goto :TRY_NODE
 set "ELECTRON_RUN_AS_NODE=1"
-"%ANTIGRAVITY_EXE%" "%~dp0localization_engine.js" --brand-title english --launch %*
+"%ANTIGRAVITY_EXE%" "%SCRIPT_DIR%localization_engine.js" --brand-title english --launch %*
 set "EXIT_CODE=%errorlevel%"
 goto :DONE
 
@@ -31,7 +32,7 @@ if exist "%LOCALAPPDATA%\Programs\nodejs\node.exe" set "PATH=%LOCALAPPDATA%\Prog
 
 where node >nul 2>nul
 if %errorlevel% neq 0 goto :NO_RUNTIME
-call node "%~dp0localization_engine.js" --brand-title english --launch %*
+call node "%SCRIPT_DIR%localization_engine.js" --brand-title english --launch %*
 set "EXIT_CODE=%errorlevel%"
 goto :DONE
 

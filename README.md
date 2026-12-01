@@ -9,7 +9,7 @@
 ## 為什麼選擇這套中文化？
   
 - **繁體中文 ＆ 簡體中文通通支援**  
-  內建完整繁簡雙語字庫（各約 5,900+ 條對應），安裝時會自動偵測您的電腦語系，繁體電腦自動變繁中、簡體電腦自動變簡中。
+  內建完整繁簡雙語字庫（各約 6,100+ 條對應），安裝時會自動偵測您的電腦語系，繁體電腦自動變繁中、簡體電腦自動變簡中。
 - **官方更新後會自動翻譯（幾乎無感）**  
   以後軟體跳出更新時，只要放心點擊 **「重新啟動以更新」**，新版裝完會自動幫您補回中文再開啟，不必每次更新都重裝一次中文化。
 
@@ -17,7 +17,7 @@
 
 ## 三步驟超簡單安裝
 
-1. **下載成品壓縮包**：前往右側 [**Releases**](https://github.com/kestrel-tw-dev/Antigravity2.0-zh-tw/releases/latest) 頁面，或點擊直接下載最新版 [**`Antigravity2.0-zh-tw-v2.36.0.zip`**](https://github.com/kestrel-tw-dev/Antigravity2.0-zh-tw/releases/latest/download/Antigravity2.0-zh-tw-v2.36.0.zip) 並解壓縮到任意位置。
+1. **下載成品壓縮包**：前往右側 [**Releases**](https://github.com/kestrel-tw-dev/Antigravity2.0-zh-tw/releases/latest) 頁面，或點擊直接下載最新版 [**`Antigravity2.0-zh-tw-v2.37.0.zip`**](https://github.com/kestrel-tw-dev/Antigravity2.0-zh-tw/releases/latest/download/Antigravity2.0-zh-tw-v2.37.0.zip) 並解壓縮到任意位置。
 2. **點兩下打開** **`Start.bat`**。
 3. **等約 1～2 秒鐘**，視窗會自動完成中文化、打開 **中文版 Antigravity** ！
 

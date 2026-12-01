@@ -36,7 +36,6 @@
   "Vulnerability explainer": "CVE / GHSA 漏洞原理與影響解說",
   "Agy customizations": "Antigravity 客製化系統完全指南",
   "Antigravity guide": "Google Antigravity 官方完整指南",
-
   "Interactive guide to design and create a scheduled background automation. Use this skill when the user wants to create an automated or recurring scheduled task (e.g. \"summarize my emails every morning\", \"every Monday send me a to-do list\"). Also triggered by the /automation slash command.": "互動式引導設計與建立排程背景自動化任務。當使用者想建立定期或自動執行的工作（例如「每天早上摘要我的信件」、「每週一傳送待辦清單」）時使用，也可透過 /automation 斜線指令觸發。",
   "Manage local Antigravity conversations programmatically over HTTP+JSON: create a new conversation (with an optional initial prompt), list conversations, read conversation metadata and run state, rename, archive, pin, star, tag, or group conversations, and delete conversations. Use when the user asks to list, rename, pin, star, archive, delete, or start conversations, including the current one, or when a script, plugin, or automation needs to manage conversations outside of subagent tool calls.": "透過 HTTP+JSON 以程式化方式管理本機 Antigravity 對話：建立新對話（可附帶初始提示）、列出對話、讀取對話中繼資料與執行狀態，以及重新命名、封存、釘選、加星號、加上標籤、分組或刪除對話。",
   "How to render rich interactive HTML widgets inline in the chat or as standalone artifacts. Use this skill when you want to show the user diagrams, data visualizations, interactive controls, educational walkthroughs, or any rich visual content beyond plain text and markdown.": "說明如何在對話中內嵌或以獨立成品形式呈現豐富的互動式 HTML 小工具。當需要向使用者展示圖表、資料視覺化、互動控制項、教學導覽或其他超越純文字與 Markdown 的視覺內容時使用。",
@@ -72,15 +71,13 @@
   "Previews safe remediation options for existing Endor findings without changing code or opening a pull request. It compares VersionUpgrade and Upgrade Impact Analysis candidates using findings fixed, upgrade risk, compatibility evidence, and available data, then recommends the safest evidence-backed next step.": "在不修改程式碼或發起 PR 的前提下預覽現有 Endor 安全發現的修補方案，比較候選升級的風險與相容性證據並推薦最穩妥的下一步。",
   "Plans and applies dependency-vulnerability fixes using Endor SCA findings, VersionUpgrade and Upgrade Impact Analysis evidence, deterministic risk decisions, and local validation. It separates low-risk changes from upgrades requiring deeper compatibility review and requires explicit approval before editing files, pushing branches, opening change requests, or creating tickets.": "依據 Endor SCA 發現、升級影響分析證據與確定性風險決策規劃並套用相依漏洞修補，區分低風險與需相容性審查的升級，且在改檔、推送或建單前強制徵求明確核准。",
   "Diagnoses Endor setup, authentication, integration, scanning, dependency-resolution, container, reachability, policy, and workflow problems. It gathers the smallest useful set of read-only evidence needed to identify the likely root cause and recommend the lowest-friction repair without modifying Endor, source-provider, or repository state.": "診斷 Endor 設定、驗證、整合、掃描、相依解析、容器、可達性、政策與工作流異常，蒐集最精簡的唯讀證據以定位根本原因並建議最低風險修復方式。",
-  "Explains a CVE, GHSA, or Endor vulnerability, optionally in the context of a supplied package and version. It summarizes severity, exploitability signals, affected and fixed versions, recommended remediation, and relevant reachability or repository context when supported by exact Endor evidence. It clearly identifies missing information rather than inferring package or project applicability.": "解說 CVE、GHSA 或 Endor 漏洞詳情（可結合指定套件與版本），彙整嚴重性、可利用性訊號、受影響與修復版本、修補建議及確切的可達性脈絡，不會擅自臆測未確認的適用性。",
-
+  "Explains a CVE, GHSA, or Endor vulnerability, optionally in the context of a supplied package and version. It summarizes severity, exploitability signals, affected and fixed versions, recommended remediation, and relevant reachability or repository context when supported by exact Endor evidence. It clearly identifies missing information rather than inferring package or project applicability.": "解說 CVE、GHSA 或 Endor 漏洞詳細資訊（可結合指定套件與版本），彙整嚴重性、可利用性訊號、受影響與修復版本、修補建議及確切的可達性脈絡，不會擅自臆測未確認的適用性。",
   "Swarm": "蜂群協作 (Swarm)",
   "Unlock the power of agent swarms.": "釋放多代理蜂群協同作業的強大威力。",
   "Chrome DevTools": "Chrome 開發者工具 (Chrome DevTools)",
   "Reliable automation, in-depth debugging, and performance analysis in Chrome using Chrome DevTools and Puppeteer": "透過 Chrome DevTools 與 Puppeteer 在 Chrome 中進行穩定可靠的自動化、深度除錯與效能分析",
   "Endor Labs Agent Kit": "Endor Labs 安全代理套件",
   "Packaged workflows for SCA remediation, AI SAST triage, CI/CD posture, malware response, findings review, Endor Labs setup, and more.": "整合 SCA 漏洞修復、AI SAST 分級、CI/CD 安全態勢評估、惡意套件應變、掃描檢視與 Endor Labs 設定等工作流程。",
-
   "Google Calendar": "Google 日曆",
   "Google Docs": "Google 文件",
   "Google Drive": "Google 雲端硬碟",
@@ -101,16 +98,15 @@
   "Data Agent Kit": "資料代理工具組 (Data Agent Kit)",
   "Dart and Flutter": "Dart 與 Flutter",
   "Google Antigravity SDK": "Google Antigravity SDK",
-
   "This plugin provides a specialized suite of skills for data engineers and database practitioners working on Google Cloud. It acts as an expert assistant, allowing you to use natural language prompts in your preferred coding agent to architect complex data pipelines, transform data with dbt, write Spark and BigQuery SQL notebooks, and orchestrate end-to-end workflows across GCP's data ecosystem.": "為 Google Cloud 資料工程師與資料庫從業者提供專屬技能套件，支援以自然語言設計複雜資料管線、使用 dbt 轉換資料、撰寫 Spark 與 BigQuery SQL 筆記本並編排 GCP 資料工作流。",
-  "Check availability, schedule events, and RSVP.": "查詢行程空檔、排程行事曆活動與回覆邀請 (RSVP)。",
+  "Check availability, schedule events, and RSVP.": "查詢行程空檔、排程日曆活動與回覆邀請 (RSVP)。",
   "Read, draft, and edit docs.": "讀取、草擬與編輯 Google 文件。",
   "Search, upload, download, and share files.": "搜尋、上傳、下載與共用雲端檔案。",
   "Search, read, draft, and send emails in Gmail.": "在 Gmail 中搜尋、閱讀、草擬並傳送電子郵件。",
   "Read, write, and format spreadsheets.": "讀取、寫入與格式化電子試算表。",
   "Read, edit, and export presentations.": "讀取、編輯與匯出簡報投影片。",
   "Core tools and knowledge required to develop for Android.": "進行 Android 應用程式開發所需的核心工具與官方知識庫。",
-  "Prototype, build & run modern apps that users love with Firebase's backend, AI, and operational infrastructure.": "運用 Firebase 的後端服務、AI 能力與維運基礎設施，快速原型設計、建構並運行現代化應用程式。",
+  "Prototype, build & run modern apps that users love with Firebase's backend, AI, and operational infrastructure.": "運用 Firebase 的後端服務、AI 能力與維運基礎設施，快速原型設計、建構並執行現代化應用程式。",
   "Using the Google Antigravity Python SDK to build AI agents": "使用 Google Antigravity Python SDK 建構 AI 代理程式",
   "Search and retrieve official documentation across Google Cloud, Gemini, Android, Firebase, Flutter, and Web. Requires Google Cloud credentials (ADC) or an API key.": "搜尋並擷取 Google Cloud、Gemini、Android、Firebase、Flutter 與 Web 官方文件（需設定 Google Cloud ADC 憑證或 API 金鑰）。",
   "Integration skill and tools for Google Maps Platform APIs": "Google 地圖平台 API 的整合技能與開發工具",
@@ -127,7 +123,7 @@
   "Official plugin for Dart and Flutter that installs Flutter/Dart Skills, Rules, Custom Agents, and Dart MCP server for building natively compiled, visually stunning applications for mobile, web, desktop, and embedded devices from a single codebase": "Dart 與 Flutter 官方外掛，自動安裝相關技能、規則、自訂代理與 Dart MCP 伺服器，助您以單一程式碼庫開發行動、網頁、桌面與嵌入式跨平台原生應用。",
   "Connect to your managed Looker MCP server to explore data, run saved Looks, build dashboards, and validate LookML.": "連接至受管 Looker MCP 伺服器，用於探索商業資料、執行已儲存的 Look、建置儀表板與驗證 LookML 語法。",
   "Robotics skills for any robot: 3D perception, collision-free motion planning, visual servoing, robot bring-up, sim2real, agent iteration, MuJoCo simulation, SimReady 3D asset authoring and physics auditing, and a live MuJoCo Studio 3D web sidecar.": "通用機器人開發技能集：涵蓋 3D 感知、無碰撞運動規劃、視覺伺服、機器人啟動調適、Sim2Real 遷移、MuJoCo 模擬、SimReady 3D 資產製作與物理稽核，以及即時 MuJoCo Studio 3D 網頁側邊面板。",
-  "Build, test, and manage n8n workflows and Agents through your instance MCP server. Use official skills for node setup, credentials, and debugging.": "透過執行個體 MCP 伺服器建置、測試與管理 n8n 工作流及代理，搭配官方技能完成節點設定、憑證配置與除錯。",
+  "Build, test, and manage n8n workflows and Agents through your instance MCP server. Use official skills for node setup, credentials, and debugging.": "透過執行個體 MCP 伺服器建置、測試與管理 n8n 工作流及代理，搭配官方技能完成節點設定、憑證組態與除錯。",
   "Accept payments and grow your business. Stripe's official MCP server enables AI agents to manage customers, products, prices, payment links, invoices, subscriptions, and refunds, as well as search Stripe documentation.": "接收付款並拓展業務。Stripe 官方 MCP 伺服器讓 AI 代理能管理客戶、產品、定價、付款連結、發票、訂閱與退款，並檢索 Stripe 官方文件。",
   "Read-only marketing analytics: report spend, conversions, CPA and ROAS across ad platforms, GA4 and Search Console. It never changes your accounts.": "唯讀行銷分析工具：跨廣告平台、GA4 與 Search Console 彙整花費、轉換數、CPA 與 ROAS 報表，絕不更動您的帳戶設定。",
   "Query Arize AX projects, traces, datasets, and experiments from Antigravity, with skills for tracing, evals, and prompt optimization.": "從 Antigravity 查詢 Arize AX 專案、追蹤記錄、資料集與實驗數據，內建追蹤分析、評估與提示詞最佳化技能。",
@@ -184,7 +180,7 @@
   "Transcribe meetings, interviews, podcasts and videos in 119 languages, then write minutes, show notes and subtitles from the transcripts.": "支援 119 種語言的會議、訪談、Podcast 與影片語音轉錄，並自動依據逐字稿整理會議紀錄、節目筆記與字幕檔案。",
   "SEO workflows on live Semrush data: keyword research, site audits, backlinks, competitor, traffic and market analytics, PPC, and AI brand visibility.": "基於 Semrush 即時資料的 SEO 工作流程：關鍵字研究、網站體檢、反向連結、競爭對手、流量與市場分析、PPC 及 AI 品牌能見度追蹤。",
   "Query your SentinelOne Singularity Console from Antigravity through a self-hosted, read-only Purple AI MCP server. Requires an active console deployment, your console URL, and an API token.": "透過自架唯讀 Purple AI MCP 伺服器從 Antigravity 查詢您的 SentinelOne Singularity 主控台（需具備主控台網址與 API 權杖）。",
-  "Set up Sentry monitoring, investigate production errors, and configure alerts and releases with expert skills and live context from your Sentry projects.": "設定 Sentry 監控、調查線上環境錯誤，並運用專業技能結合 Sentry 專案即時資料配置警報與版本發布追蹤。",
+  "Set up Sentry monitoring, investigate production errors, and configure alerts and releases with expert skills and live context from your Sentry projects.": "設定 Sentry 監控、調查線上環境錯誤，並運用專業技能結合 Sentry 專案即時資料設定警報與版本發布追蹤。",
   "Triage Exabeam New-Scale alerts and cases end to end: gather the evidence, map MITRE, reach a verdict, and record it behind an approval step.": "端對端分級處置 Exabeam New-Scale 警報與案件：蒐集證據、對應 MITRE ATT&CK、產出研判結論並在核准後寫入紀錄。",
   "SonarQube is the AI code quality and security verification platform used by millions of developers to catch bugs, vulnerabilities, and leaked secrets. This plugin enforces those standards in the agent coding loop: 7,500+ distinct issue types, secrets scanning, agentic analysis, and quality gates across 40+ languages.": "SonarQube 是廣受開發者信賴的程式碼品質與安全驗證平台。此外掛將超過 7,500 種問題偵測、機密金鑰掃描與超過 40 種語言的品質關卡直接導入代理開發迴圈。",
   "Turn an idea into a website, dashboard, report, or small web tool you can share. Build it in chat or bring your own work, and publish it with Spacefast.": "將構想化為可分享的網站、儀表板、報告或精巧網頁工具。於對話中建構或匯入現有專案，並透過 Spacefast 快速發布。",
@@ -192,7 +188,7 @@
   "Make your coding agent a better engineer": "讓您的程式設計代理成為更出色的工程師",
   "Web search, content extraction, website crawling, URL discovery, and deep research for Antigravity via Tavily's hosted MCP server and skills.": "透過 Tavily 託管 MCP 伺服器與技能為 Antigravity 提供網路搜尋、網頁內容萃取、站台爬取、URL 探索與深度研究能力。",
   "Run, debug and triage tests on the TestMu AI cloud, plus Kane CLI for browser and mobile test automation and Rook CLI for testing AI agents.": "在 TestMu AI 雲端執行、除錯與分級測試案例，並支援使用 Kane CLI 進行瀏覽器與行動自動化測試，以及 Rook CLI 測試 AI 代理。",
-  "Official Trello plugin with the Trello MCP server and a skill for boards, lists, cards, checklists, Inbox, and Planner.": "官方 Trello 外掛，內建 Trello MCP 伺服器與專屬技能，可管理看板、列表、卡片、檢查清單、收件匣與行程規劃。",
+  "Official Trello plugin with the Trello MCP server and a skill for boards, lists, cards, checklists, Inbox, and Planner.": "官方 Trello 外掛，內建 Trello MCP 伺服器與專屬技能，可管理看板、清單、卡片、檢查清單、收件匣與行程規劃。",
   "Unity's official plugin for Antigravity, with curated skills for game development, monetization, and performance optimization.": "Unity 官方 Antigravity 外掛，精選遊戲開發、商業變現與效能最佳化專屬技能。",
   "Build and deploy web apps and AI agents on Vercel with skills for Next.js, AI SDK, and cloud services, plus the official Vercel MCP server.": "整合 Next.js、AI SDK 與雲端服務技能以及官方 Vercel MCP 伺服器，助您在 Vercel 上建構並部署 Web 應用與 AI 代理。",
   "Investigate files, URLs, domains and IP addresses with VirusTotal threat intelligence, analysis and submission recovery.": "運用 VirusTotal 威脅情資分析與檢測檔案、網址、網域及 IP 位址，並取回歷史提交分析報告。",
@@ -206,7 +202,6 @@
   "Zoho Desk plugin for Antigravity. Review, prioritize, and update Zoho Desk tickets directly from Antigravity through Zoho Desk MCP and includes a Ticket Prioritization Agent for triage and priority updates.": "Antigravity 專用 Zoho Desk 外掛。透過 Zoho Desk MCP 直接檢視、排序優先級與更新客服工單，並內建工單優先序分級代理。",
   "Connect Zoho Projects to Antigravity to turn tasks and issues into working code. Access project context, investigate bugs, and update work items as you develop.": "將 Zoho Projects 連接至 Antigravity，把專案任務與問題轉化為實際程式碼。開發同時即可存取專案脈絡、排查錯誤並更新工作項目。",
   "Run Zoho Books from Antigravity: invoicing, bills, banking, journals, projects, items, taxes, customization and automation.": "從 Antigravity 操作 Zoho Books 財務會計系統：處理發票開立、帳單、銀行帳務、日記帳、專案、品項、稅務與自動化作業。",
-
   "Active Skills": "已啟用技能",
   "Customizations views": "個人化檢視方式",
   "Browse the Marketplace": "瀏覽市集",
@@ -365,7 +360,6 @@
   "These MCP allowlist rules are enforced by your organization": "這些 MCP 允許清單規則由您的組織強制套用",
   "These allowed domain rules are set by your organization": "這些允許網域規則由您的組織設定",
   "Each rule lets the agent run the listed workflow files on the listed refs — each a comma-separated list like ci.yml, deploy.yml and main, dev (glob patterns like fix-* allowed), or * for all. Both fields must be set for a rule to grant anything.": "每條規則皆允許代理於指定的分支參考上執行列出的工作流檔案——兩者皆為以逗號分隔的清單（如 ci.yml, deploy.yml 與 main, dev，支援 fix-* 等萬用字元或 * 代表全部），兩欄皆填寫後方可生效。",
-
   "Only Automations": "僅顯示自動化任務",
   "Create automation": "建立自動化任務",
   "New automation": "新增自動化任務",
@@ -413,7 +407,6 @@
   "This computer": "此電腦",
   "Your This Computer setting": "您的本機電腦設定",
   "Your Remote setting": "您的遠端設定",
-
   "Swarm views": "蜂群檢視分頁",
   "Looking for this conversation's swarm…": "正在搜尋此對話的蜂群協作...",
   "overview · from the narrator’s notes": "總覽 · 整理自記錄員筆記",
@@ -442,7 +435,7 @@
   "Hide killed and inactive members from the graph": "在關聯圖中隱藏已中止及非活躍的成員",
   "Draw @all as an edge to every member": "將 @all 繪製為指向全體成員的連線",
   "Even pacing": "均速播放",
-  "Real-time gaps": "依真實時間間隔",
+  "Real-time gaps": "依即時時間間隔",
   "Replay pacing": "重播節奏",
   "Replay speed": "重播速度",
   "Replay position": "重播進度位置",
@@ -529,7 +522,6 @@
   "That link isn't allowed here.": "此處不允許開啟該連結。",
   "Opening files needs the app.": "需要於應用程式內才可開啟檔案。",
   "Click a link in the view to open it.": "點擊檢視畫面中的連結即可開啟。",
-
   "Look up the exact gcloud CLI command and IAM roles needed to deploy a Cloud Run service with Secret Manager": "查詢部署使用 Secret Manager 的 Cloud Run 服務所需的精確 gcloud CLI 指令與 IAM 角色",
   "Search official Google documentation for how to implement structured outputs with the Gemini API": "搜尋官方 Google 文件，了解如何透過 Gemini API 實作結構化輸出",
   "Compare Cloud Run, GKE Autopilot, and App Engine based on official Google Cloud architecture guides": "依據 Google Cloud 官方架構指南比較 Cloud Run、GKE Autopilot 與 App Engine",
@@ -588,7 +580,6 @@
   "List my Bigin tasks due this week": "列出本週到期的 Bigin 任務",
   "Add a new contact to Bigin": "在 Bigin 中新增聯絡人",
   "Always communicate in Traditional Chinese": "一律使用繁體中文溝通",
-
   "/agy-customizations": "客製化系統指南 (/agy-customizations)",
   "/antigravity-guide": "官方完整指南 (/antigravity-guide)",
   "/antigravity_guide": "官方完整指南 (/antigravity_guide)",
@@ -628,7 +619,6 @@
   "/remediation-planning": "漏洞安全修補規劃預覽 (/remediation-planning)",
   "/sca-remediation": "SCA 相依漏洞修復與驗證 (/sca-remediation)",
   "/vulnerability-explainer": "CVE / GHSA 漏洞原理解說 (/vulnerability-explainer)",
-
   "antigravity_guide": "Google Antigravity 官方完整指南",
   "generative_ui": "生成式互動介面 (Generative UI)",
   "mcp-app-development": "MCP 互動應用開發",
@@ -660,5 +650,6 @@
   "oss-upgrade-investigator": "開源相依套件升級影響評估",
   "remediation-planning": "漏洞安全修補規劃預覽",
   "sca-remediation": "SCA 相依漏洞修復與驗證",
-  "vulnerability-explainer": "CVE / GHSA 漏洞原理解說"
+  "vulnerability-explainer": "CVE / GHSA 漏洞原理解說",
+  "members and @mention graph. Start one with ": "成員清單與 @提及關聯圖。可輸入 "
 }
