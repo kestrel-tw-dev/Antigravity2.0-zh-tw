@@ -1334,8 +1334,84 @@ function generateJs(preloadedDict) {
         if (/^(\\d+) messages? in queue\\.?$/i.test(normText)) {
             return normText.replace(/^(\\d+) messages? in queue\\.?$/i, (m, n) => USE_TW ? ("佇列中有 " + n + " 則訊息。") : ("队列中有 " + n + " 条消息。"));
         }
-        if (/^Resets in (.+)$/i.test(normText)) {
-            return normText.replace(/^Resets in (.+)$/i, (m, t) => (USE_TW ? "重設倒數：" : "重置倒计时：") + t);
+        const _trDuration = (s) => {
+            if (!s) return s;
+            let t = s.trim();
+            if (/^<\\s*1\\s*(?:m|min(?:ute)?)$/i.test(t)) return USE_TW ? "不到 1 分鐘" : "不到 1 分钟";
+            t = t
+                .replace(/(\\d+)\\s*days?/gi, (_, n) => n + (USE_TW ? " 天" : " 天"))
+                .replace(/(\\d+)\\s*d\\b/gi, (_, n) => n + (USE_TW ? " 天" : " 天"))
+                .replace(/(\\d+)\\s*hours?/gi, (_, n) => n + (USE_TW ? " 小時" : " 小时"))
+                .replace(/(\\d+)\\s*h\\b/gi, (_, n) => n + (USE_TW ? " 小時" : " 小时"))
+                .replace(/(\\d+)\\s*minutes?/gi, (_, n) => n + (USE_TW ? " 分鐘" : " 分钟"))
+                .replace(/(\\d+)\\s*mins?\\b/gi, (_, n) => n + (USE_TW ? " 分鐘" : " 分钟"))
+                .replace(/(\\d+)\\s*m\\b/gi, (_, n) => n + (USE_TW ? " 分鐘" : " 分钟"))
+                .replace(/(\\d+)\\s*seconds?/gi, (_, n) => n + " 秒")
+                .replace(/(\\d+)\\s*secs?\\b/gi, (_, n) => n + " 秒")
+                .replace(/(\\d+)\\s*s\\b/gi, (_, n) => n + " 秒");
+            return t;
+        };
+        const _trLimitWindow = (w) => {
+            const wl = w.trim().toLowerCase();
+            if (wl === 'daily') return USE_TW ? "每日額度" : "每日额度";
+            if (wl === 'weekly') return USE_TW ? "每週額度" : "每周额度";
+            if (wl === 'hourly') return USE_TW ? "每小時額度" : "每小时额度";
+            if (wl === 'monthly') return USE_TW ? "每月額度" : "每月额度";
+            return _trDuration(w) + (USE_TW ? " 額度" : " 额度");
+        };
+        if (/^(Daily|Weekly|Hourly|Monthly|\\d+[smhd])\\s+limit,\\s*(resets|refreshes)\\s+in\\s+(.+)$/i.test(normText)) {
+            return normText.replace(/^(Daily|Weekly|Hourly|Monthly|\\d+[smhd])\\s+limit,\\s*(resets|refreshes)\\s+in\\s+(.+)$/i, (m, w, act, t) => {
+                const actZh = /^refreshes$/i.test(act) ? (USE_TW ? "重新整理" : "刷新") : (USE_TW ? "重設" : "重置");
+                return _trLimitWindow(w) + (USE_TW ? "，將於 " : "，将于 ") + _trDuration(t) + (USE_TW ? "後" : "后") + actZh;
+            });
+        }
+        if (/^(Daily|Weekly|Hourly|Monthly|\\d+[smhd])\\s+limit$/i.test(normText)) {
+            return normText.replace(/^(Daily|Weekly|Hourly|Monthly|\\d+[smhd])\\s+limit$/i, (m, w) => _trLimitWindow(w));
+        }
+        if (/^(Resets|Refreshes)\\s+in\\s+(.+)$/i.test(normText)) {
+            return normText.replace(/^(Resets|Refreshes)\\s+in\\s+(.+)$/i, (m, act, t) => {
+                const actZh = /^refreshes$/i.test(act) ? (USE_TW ? "重新整理" : "刷新") : (USE_TW ? "重設" : "重置");
+                return (USE_TW ? "將於 " : "将于 ") + _trDuration(t) + (USE_TW ? "後" : "后") + actZh;
+            });
+        }
+        if (/^(Resets|Refreshes)\\s+every\\s+(.+)$/i.test(normText)) {
+            return normText.replace(/^(Resets|Refreshes)\\s+every\\s+(.+)$/i, (m, act, t) => {
+                const actZh = /^refreshes$/i.test(act) ? (USE_TW ? "重新整理" : "刷新") : (USE_TW ? "重設" : "重置");
+                return "每 " + _trDuration(t) + actZh;
+            });
+        }
+        if (/^(Resets|Refreshes)\\s+(?:at|on)\\s+(.+)$/i.test(normText)) {
+            return normText.replace(/^(Resets|Refreshes)\\s+(?:at|on)\\s+(.+)$/i, (m, act, t) => {
+                const actZh = /^refreshes$/i.test(act) ? (USE_TW ? "重新整理" : "刷新") : (USE_TW ? "重設" : "重置");
+                return (USE_TW ? "將於 " : "将于 ") + t + " " + actZh;
+            });
+        }
+        if (/^(Resets|Refreshes)\\s+(daily|weekly|hourly|monthly)\\.?$/i.test(normText)) {
+            return normText.replace(/^(Resets|Refreshes)\\s+(daily|weekly|hourly|monthly)\\.?$/i, (m, act, freq) => {
+                const fl = freq.toLowerCase();
+                const fZh = fl === 'daily' ? "每日" : (fl === 'weekly' ? (USE_TW ? "每週" : "每周") : (fl === 'hourly' ? (USE_TW ? "每小時" : "每小时") : "每月"));
+                const actZh = /^refreshes$/i.test(act) ? (USE_TW ? "重新整理" : "刷新") : (USE_TW ? "重設" : "重置");
+                return fZh + actZh;
+            });
+        }
+        if (/^(\\d+)%\\s*left$/i.test(normText)) {
+            return normText.replace(/^(\\d+)%\\s*left$/i, (m, n) => (USE_TW ? "剩餘 " : "剩余 ") + n + "%");
+        }
+        if (/^Your plan's baseline quota will refresh on (.+)\\.$/i.test(normText)) {
+            return normText.replace(/^Your plan's baseline quota will refresh on (.+)\\.$/i, (m, dt) => USE_TW ? ("您方案的基礎配額將於 " + dt + " 重新整理。") : ("您方案的基础配额将于 " + dt + " 刷新。"));
+        }
+        if (/^You have exhausted your capacity on this model\\. (?:Your quota will reset after|Resets in) (.+)\\.$/i.test(normText)) {
+            return normText.replace(/^You have exhausted your capacity on this model\\. (?:Your quota will reset after|Resets in) (.+)\\.$/i, (m, t) => USE_TW ? ("您已用盡此模型的配額。將於 " + _trDuration(t) + "後重設。") : ("您已用尽此模型的配额。将于 " + _trDuration(t) + "后重置。"));
+        }
+        if (/^When toggled on, (.+?) will use your AI credits to fulfill model requests once you're out of model quota\\. (.+?) will always use your model quota first before using AI credits\\.$/i.test(normText)) {
+            return normText.replace(/^When toggled on, (.+?) will use your AI credits to fulfill model requests once you're out of model quota\\. (.+?) will always use your model quota first before using AI credits\\.$/i, (m, app1, app2) => USE_TW ? ("開啟後，當模型配額用盡時，" + app1 + " 將使用您的 AI 點數來處理模型請求。" + app2 + " 永遠會優先使用您的模型配額，再使用 AI 點數。") : ("开启后，当模型配额用尽时，" + app1 + " 将使用您的 AI 额度来满足模型请求。" + app2 + " 始终会优先使用您的模型配额，然后再使用 AI 额度。"));
+        }
+        if (/^(Comments|Show all|See all|Reset|Hide non-admin)\\s*\\((\\d+)\\)$/i.test(normText)) {
+            return normText.replace(/^(Comments|Show all|See all|Reset|Hide non-admin)\\s*\\((\\d+)\\)$/i, (m, lbl, n) => {
+                const ll = lbl.toLowerCase();
+                const lZh = ll === 'comments' ? (USE_TW ? "評論" : "评论") : (ll === 'show all' ? (USE_TW ? "顯示全部" : "显示全部") : (ll === 'see all' ? (USE_TW ? "檢視全部" : "查看全部") : (ll === 'reset' ? (USE_TW ? "重設" : "重置") : (USE_TW ? "隱藏非管理員" : "隐藏非管理员"))));
+                return lZh + " (" + n + ")";
+            });
         }
         if (/^Start Best-of-(\\d+)$/i.test(normText)) {
             return normText.replace(/^Start Best-of-(\\d+)$/i, (m, n) => (USE_TW ? "開始 " + n + " 模型擇優" : "开始 " + n + " 模型择优"));
@@ -1839,7 +1915,7 @@ function generateJs(preloadedDict) {
 
                 // 处理 FastPick / 列表底部的 "Show <N> more..." 复合节点
                 const elText = node.textContent ? node.textContent.trim() : '';
-                if (/^(?:Show more|Show submitted|Generation Steps)\\s*\\(\\d+\\)$/i.test(elText)) {
+                if (/^(?:Show more|Show submitted|Generation Steps|Comments|Show all|See all|Reset|Hide non-admin)\\s*\\(\\d+\\)$/i.test(elText)) {
                     const textChildren = Array.from(node.childNodes).filter(c => c.nodeType === Node.TEXT_NODE);
                     if (textChildren.length >= 2) {
                         const firstTc = textChildren[0];
@@ -1852,6 +1928,32 @@ function generateJs(preloadedDict) {
                         } else if (/^Generation Steps \\($/i.test(firstTc.nodeValue)) {
                             firstTc.nodeValue = USE_TW ? '產生步驟 (' : '生成步骤 (';
                             translatedValues.set(firstTc, firstTc.nodeValue);
+                        } else if (/^Comments \\($/i.test(firstTc.nodeValue)) {
+                            firstTc.nodeValue = USE_TW ? '評論 (' : '评论 (';
+                            translatedValues.set(firstTc, firstTc.nodeValue);
+                        } else if (/^Show all \\($/i.test(firstTc.nodeValue)) {
+                            firstTc.nodeValue = USE_TW ? '顯示全部 (' : '显示全部 (';
+                            translatedValues.set(firstTc, firstTc.nodeValue);
+                        } else if (/^See all \\($/i.test(firstTc.nodeValue)) {
+                            firstTc.nodeValue = USE_TW ? '檢視全部 (' : '查看全部 (';
+                            translatedValues.set(firstTc, firstTc.nodeValue);
+                        } else if (/^Reset \\($/i.test(firstTc.nodeValue)) {
+                            firstTc.nodeValue = USE_TW ? '重設 (' : '重置 (';
+                            translatedValues.set(firstTc, firstTc.nodeValue);
+                        } else if (/^Hide non-admin \\($/i.test(firstTc.nodeValue)) {
+                            firstTc.nodeValue = USE_TW ? '隱藏非管理員 (' : '隐藏非管理员 (';
+                            translatedValues.set(firstTc, firstTc.nodeValue);
+                        }
+                    }
+                }
+                if (/^\\d+%\\s*left$/i.test(elText)) {
+                    const textChildren = Array.from(node.childNodes).filter(c => c.nodeType === Node.TEXT_NODE);
+                    if (textChildren.length >= 2) {
+                        for (const tc of textChildren) {
+                            if (tc.nodeValue === '% left' || tc.nodeValue.trim() === '% left') {
+                                tc.nodeValue = USE_TW ? '% 剩餘' : '% 剩余';
+                                translatedValues.set(tc, tc.nodeValue);
+                            }
                         }
                     }
                 }
