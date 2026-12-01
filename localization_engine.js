@@ -1551,6 +1551,55 @@ function generateJs(preloadedDict) {
                 return n + (USE_TW ? " 天前" : " 天前");
             });
         }
+        if (normText.includes('AI Credits') || normText.includes('baseline quota will refresh on') || normText.includes('enable AI Credit overages')) {
+            let multi = normText;
+            multi = multi.replace(/You need (at least \\d+|more) AI Credits to send messages\\. To continue using (.+?) now, purchase more AI Credits\\./gi, (m, amt, mod) => {
+                const amtZh = /^more$/i.test(amt) ? (USE_TW ? "更多" : "更多") : (USE_TW ? "至少 " + amt.replace(/^at least\\s+/i, '') + " 點" : "至少 " + amt.replace(/^at least\\s+/i, '') + " 点");
+                return USE_TW ? ("您需要" + amtZh + " AI 點數才能傳送訊息。若要立即繼續使用 " + mod + "，請購買更多 AI 點數。") : ("您需要" + amtZh + " AI 额度才能发送消息。要立即继续使用 " + mod + "，请购买更多 AI 额度。");
+            });
+            multi = multi.replace(/Your plan's baseline quota will refresh on (.+?)\\./gi, (m, dt) => USE_TW ? ("您方案的基礎配額將於 " + dt + " 重新整理。") : ("您方案的基础配额将于 " + dt + " 刷新。"));
+            multi = multi.replace(/To continue using this model now, enable AI Credit overages\\./gi, () => USE_TW ? "若要立即繼續使用此模型，請啟用 AI 點數超額使用。" : "要立即继续使用此模型，请启用 AI 额度超额使用。");
+            if (multi !== normText) return multi;
+        }
+        if (/^Exceeded the rules token budget\\. Full rule content \\((.+?) tokens\\) was replaced with a lightweight file-path pointer in context\\.$/i.test(normText)) {
+            return normText.replace(/^Exceeded the rules token budget\\. Full rule content \\((.+?) tokens\\) was replaced with a lightweight file-path pointer in context\\.$/i, (m, t) => USE_TW ? ("已超出規則權杖預算。完整規則內容（" + t + " 個權杖）已在上下文中替換為輕量級檔案路徑指標。") : ("已超出规则令牌预算。完整规则内容（" + t + " 个令牌）已在上下文中替换为轻量级文件路径指针。"));
+        }
+        if (/^Exceeded the customization token budget \\((.+?) tokens\\) and was excluded from context\\.$/i.test(normText)) {
+            return normText.replace(/^Exceeded the customization token budget \\((.+?) tokens\\) and was excluded from context\\.$/i, (m, t) => USE_TW ? ("已超出自訂項目權杖預算（" + t + " 個權杖），已從上下文中排除。") : ("已超出自定义项令牌预算（" + t + " 个令牌），已从上下文中排除。"));
+        }
+        if (/^All tools in this MCP server \\((.+?) tokens\\) exceeded the customization budget and were excluded from context\\.$/i.test(normText)) {
+            return normText.replace(/^All tools in this MCP server \\((.+?) tokens\\) exceeded the customization budget and were excluded from context\\.$/i, (m, t) => USE_TW ? ("此 MCP 伺服器中的所有工具（" + t + " 個權杖）均超出自訂預算，已從上下文中排除。") : ("此 MCP 服务器中的所有工具（" + t + " 个令牌）均超出自定义预算，已从上下文中排除。"));
+        }
+        if (/^(\\d+) tools? in this MCP server \\((.+?) tokens\\) exceeded the customization budget and were excluded from context\\.$/i.test(normText)) {
+            return normText.replace(/^(\\d+) tools? in this MCP server \\((.+?) tokens\\) exceeded the customization budget and were excluded from context\\.$/i, (m, n, t) => USE_TW ? ("此 MCP 伺服器中有 " + n + " 個工具（" + t + " 個權杖）超出自訂預算，已從上下文中排除。") : ("此 MCP 服务器中有 " + n + " 个工具（" + t + " 个令牌）超出自定义预算，已从上下文中排除。"));
+        }
+        if (/^(\\d+) tools? excluded$/i.test(normText)) {
+            return normText.replace(/^(\\d+) tools? excluded$/i, (m, n) => n + (USE_TW ? " 個工具已排除" : " 个工具已排除"));
+        }
+        if (/^Inherits your Global Permissions when working (.+)\\.$/i.test(normText)) {
+            return normText.replace(/^Inherits your Global Permissions when working (.+)\\.$/i, (m, x) => USE_TW ? ("在 " + x + " 工作時繼承您的全域權限。") : ("在 " + x + " 工作时继承您的全局权限。"));
+        }
+        if (/^Low contrast ratio \\((.+?)\\)\\. Text may be hard to read\\.$/i.test(normText)) {
+            return normText.replace(/^Low contrast ratio \\((.+?)\\)\\. Text may be hard to read\\.$/i, (m, r) => USE_TW ? ("對比度過低（" + r + "）。文字可能難以閱讀。") : ("对比度过低（" + r + "）。文本可能难以阅读。"));
+        }
+        if (/^\\+(\\d+) more \\(Show all\\)$/i.test(normText)) {
+            return normText.replace(/^\\+(\\d+) more \\(Show all\\)$/i, (m, n) => USE_TW ? ("+" + n + " 個更多（顯示全部）") : ("+" + n + " 个更多（显示全部）"));
+        }
+        if (/^Also assigned to (.+)$/i.test(normText)) {
+            return normText.replace(/^Also assigned to (.+)$/i, (m, x) => (USE_TW ? "同時指派給 " : "同时分配给 ") + x);
+        }
+        if (/^Cancel Questionnaire and Stop the Agent \\((.+?)\\)$/i.test(normText)) {
+            return normText.replace(/^Cancel Questionnaire and Stop the Agent \\((.+?)\\)$/i, (m, k) => USE_TW ? ("取消問卷並停止代理程式 (" + k + ")") : ("取消问卷并停止智能体 (" + k + ")"));
+        }
+        if (/^Skip \\((.+?)\\), Skip All \\((.+?)\\)$/i.test(normText)) {
+            return normText.replace(/^Skip \\((.+?)\\), Skip All \\((.+?)\\)$/i, (m, k1, k2) => USE_TW ? ("略過 (" + k1 + ")，全部略過 (" + k2 + ")") : ("跳过 (" + k1 + ")，全部跳过 (" + k2 + ")"));
+        }
+        if (/^\\+(\\d+) attachments$/i.test(normText)) {
+            return normText.replace(/^\\+(\\d+) attachments$/i, (m, n) => "+" + n + (USE_TW ? " 個附件" : " 个附件"));
+        }
+        if (/^Environment paused\\. Click to resume it and load the (.+)\\.$/i.test(normText)) {
+            return normText.replace(/^Environment paused\\. Click to resume it and load the (.+)\\.$/i, (m, x) => USE_TW ? ("環境已暫停。按一下以繼續並載入" + x + "。") : ("环境已暂停。点击以恢复并加载" + x + "。"));
+        }
         if (/^Welcome back, (.+)\\. Where should we pick up\\?$/i.test(normText)) {
             return normText.replace(/^Welcome back, (.+)\\. Where should we pick up\\?$/i, (m, n) => USE_TW ? ("歡迎回來，" + n + "。我們要從哪裡繼續？") : ("欢迎回来，" + n + "。我们要从哪里继续？"));
         }
@@ -2024,6 +2073,15 @@ function generateJs(preloadedDict) {
                     }
                     if (originalVal === ' more...' || originalVal === ' more…' || norm(originalVal) === 'more...') {
                         node.nodeValue = USE_TW ? ' 個...' : ' 个...';
+                        translatedValues.set(node, node.nodeValue);
+                        return;
+                    }
+                }
+
+                if (originalVal.trim() === 'New' && node.parentElement && typeof node.parentElement.closest === 'function') {
+                    const pill = node.parentElement.closest('.rounded-full');
+                    if (pill && (pill.hasAttribute('data-tooltip-id') || pill.closest('[data-testid^="model-selector"]'))) {
+                        node.nodeValue = originalVal.replace('New', '新功能');
                         translatedValues.set(node, node.nodeValue);
                         return;
                     }
