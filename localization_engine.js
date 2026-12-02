@@ -595,7 +595,7 @@ function generateJs(preloadedDict) {
     const USE_TW = ${USE_TW ? "true" : "false"};
     const map = new Map(Object.entries(DICT_PLACEHOLDER));
     const lowerMap = new Map();
-    const LOWER_WORDS_EXCLUDE = new Set(['on', 'in', 'to', 'at', 'by', 'for', 'with', 'as', 'system', 'review', 'active', 'browser', 'global', 'including', 'and', 'or', 'file', 'files', 'help', 'app', 'plan', 'search', 'plugin', 'plugins', 'skill', 'skills', 'swarm', 'automation', 'automations', 'rule', 'rules', 'hook', 'hooks', 'workflow', 'workflows', 'bundle', 'bundles', 'mcp', 'sidecar']);
+    const LOWER_WORDS_EXCLUDE = new Set(['on', 'in', 'to', 'at', 'by', 'for', 'with', 'as', 'from', 'system', 'review', 'active', 'browser', 'global', 'including', 'and', 'or', 'file', 'files', 'help', 'app', 'plan', 'search', 'plugin', 'plugins', 'skill', 'skills', 'swarm', 'automation', 'automations', 'rule', 'rules', 'hook', 'hooks', 'workflow', 'workflows', 'bundle', 'bundles', 'mcp', 'sidecar', 'owner', 'author', 'before', 'after', 'seek', 'chosen', 'pan', 'grid', 'fit', 'reads', 'task', 'where', 'when', 'block', 'host', 'folder', 'source', 'inspect', 'worker', 'target', 'count']);
     for (const [k, v] of map.entries()) {
         const lowerK = k.toLowerCase();
         if (LOWER_WORDS_EXCLUDE.has(lowerK) && k !== lowerK) {
@@ -707,7 +707,9 @@ function generateJs(preloadedDict) {
             if (core && core !== trimmed) {
                 const coreTrans = smartTranslate(core);
                 if (coreTrans) {
-                    return trimmed.substring(0, pStart) + coreTrans + trimmed.substring(pEnd);
+                    const suffix = trimmed.substring(pEnd);
+                    const cleanSuffix = (suffix === '.' && /[。！？]$/.test(coreTrans)) ? '' : suffix;
+                    return trimmed.substring(0, pStart) + coreTrans + cleanSuffix;
                 }
             }
         }
@@ -1357,12 +1359,16 @@ function generateJs(preloadedDict) {
             if (wl === 'weekly') return USE_TW ? "每週額度" : "每周额度";
             if (wl === 'hourly') return USE_TW ? "每小時額度" : "每小时额度";
             if (wl === 'monthly') return USE_TW ? "每月額度" : "每月额度";
-            return _trDuration(w) + (USE_TW ? " 額度" : " 额度");
+            return _trDuration(w) + (USE_TW ? "額度" : "额度");
+        };
+        const _fmtWill = (durZh) => {
+            const lead = durZh.startsWith('不到') ? '' : ' ';
+            return (USE_TW ? "將於" : "将于") + lead + durZh + (USE_TW ? "後" : "后");
         };
         if (/^(Daily|Weekly|Hourly|Monthly|\\d+[smhd])\\s+limit,\\s*(resets|refreshes)\\s+in\\s+(.+)$/i.test(normText)) {
             return normText.replace(/^(Daily|Weekly|Hourly|Monthly|\\d+[smhd])\\s+limit,\\s*(resets|refreshes)\\s+in\\s+(.+)$/i, (m, w, act, t) => {
                 const actZh = /^refreshes$/i.test(act) ? (USE_TW ? "重新整理" : "刷新") : (USE_TW ? "重設" : "重置");
-                return _trLimitWindow(w) + (USE_TW ? "，將於 " : "，将于 ") + _trDuration(t) + (USE_TW ? "後" : "后") + actZh;
+                return _trLimitWindow(w) + "，" + _fmtWill(_trDuration(t)) + actZh;
             });
         }
         if (/^(Daily|Weekly|Hourly|Monthly|\\d+[smhd])\\s+limit$/i.test(normText)) {
@@ -1371,7 +1377,7 @@ function generateJs(preloadedDict) {
         if (/^(Resets|Refreshes)\\s+in\\s+(.+)$/i.test(normText)) {
             return normText.replace(/^(Resets|Refreshes)\\s+in\\s+(.+)$/i, (m, act, t) => {
                 const actZh = /^refreshes$/i.test(act) ? (USE_TW ? "重新整理" : "刷新") : (USE_TW ? "重設" : "重置");
-                return (USE_TW ? "將於 " : "将于 ") + _trDuration(t) + (USE_TW ? "後" : "后") + actZh;
+                return _fmtWill(_trDuration(t)) + actZh;
             });
         }
         if (/^(Resets|Refreshes)\\s+every\\s+(.+)$/i.test(normText)) {
@@ -1397,11 +1403,18 @@ function generateJs(preloadedDict) {
         if (/^(\\d+)%\\s*left$/i.test(normText)) {
             return normText.replace(/^(\\d+)%\\s*left$/i, (m, n) => (USE_TW ? "剩餘 " : "剩余 ") + n + "%");
         }
-        if (/^Your plan's baseline quota will refresh on (.+)\\.$/i.test(normText)) {
-            return normText.replace(/^Your plan's baseline quota will refresh on (.+)\\.$/i, (m, dt) => USE_TW ? ("您方案的基礎配額將於 " + dt + " 重新整理。") : ("您方案的基础配额将于 " + dt + " 刷新。"));
+        if (normText.includes('AI Credits') || normText.includes('baseline quota will refresh on') || normText.includes('enable AI Credit overages')) {
+            let multi = normText;
+            multi = multi.replace(/You need (at least \\d+|more|\\d+) AI Credits to send messages\\. To continue using (.+?) now, purchase more AI Credits\\.?/gi, (m, amt, mod) => {
+                const amtZh = /^more$/i.test(amt) ? (USE_TW ? "更多" : "更多") : (USE_TW ? "至少 " + amt.replace(/^at least\\s+/i, '') + " 點" : "至少 " + amt.replace(/^at least\\s+/i, '') + " 点");
+                return USE_TW ? ("您需要" + amtZh + " AI 點數才能傳送訊息。若要立即繼續使用 " + mod + "，請購買更多 AI 點數。") : ("您需要" + amtZh + " AI 额度才能发送消息。要立即继续使用 " + mod + "，请购买更多 AI 额度。");
+            });
+            multi = multi.replace(/Your plan's baseline quota will refresh on (.+?)(?=\\.\\s*(?:To continue|$)|\\.$|$)\\.?/gi, (m, dt) => USE_TW ? ("您方案的基礎配額將於 " + dt + " 重新整理。") : ("您方案的基础配额将于 " + dt + " 刷新。"));
+            multi = multi.replace(/To continue using this model now, enable AI Credit overages\\.?/gi, () => USE_TW ? "若要立即繼續使用此模型，請啟用 AI 點數超額使用。" : "要立即继续使用此模型，请启用 AI 额度超额使用。");
+            if (multi !== normText) return multi.replace(/\\s+([，。！？])/g, '$1').trim();
         }
         if (/^You have exhausted your capacity on this model\\. (?:Your quota will reset after|Resets in) (.+)\\.$/i.test(normText)) {
-            return normText.replace(/^You have exhausted your capacity on this model\\. (?:Your quota will reset after|Resets in) (.+)\\.$/i, (m, t) => USE_TW ? ("您已用盡此模型的配額。將於 " + _trDuration(t) + "後重設。") : ("您已用尽此模型的配额。将于 " + _trDuration(t) + "后重置。"));
+            return normText.replace(/^You have exhausted your capacity on this model\\. (?:Your quota will reset after|Resets in) (.+)\\.$/i, (m, t) => USE_TW ? ("您已用盡此模型的配額。" + _fmtWill(_trDuration(t)) + "重設。") : ("您已用尽此模型的配额。" + _fmtWill(_trDuration(t)) + "重置。"));
         }
         if (/^When toggled on, (.+?) will use your AI credits to fulfill model requests once you're out of model quota\\. (.+?) will always use your model quota first before using AI credits\\.$/i.test(normText)) {
             return normText.replace(/^When toggled on, (.+?) will use your AI credits to fulfill model requests once you're out of model quota\\. (.+?) will always use your model quota first before using AI credits\\.$/i, (m, app1, app2) => USE_TW ? ("開啟後，當模型配額用盡時，" + app1 + " 將使用您的 AI 點數來處理模型請求。" + app2 + " 永遠會優先使用您的模型配額，再使用 AI 點數。") : ("开启后，当模型配额用尽时，" + app1 + " 将使用您的 AI 额度来满足模型请求。" + app2 + " 始终会优先使用您的模型配额，然后再使用 AI 额度。"));
@@ -1550,16 +1563,6 @@ function generateJs(preloadedDict) {
                 if (ul.startsWith('hour')) return n + (USE_TW ? " 小時前" : " 小时前");
                 return n + (USE_TW ? " 天前" : " 天前");
             });
-        }
-        if (normText.includes('AI Credits') || normText.includes('baseline quota will refresh on') || normText.includes('enable AI Credit overages')) {
-            let multi = normText;
-            multi = multi.replace(/You need (at least \\d+|more) AI Credits to send messages\\. To continue using (.+?) now, purchase more AI Credits\\./gi, (m, amt, mod) => {
-                const amtZh = /^more$/i.test(amt) ? (USE_TW ? "更多" : "更多") : (USE_TW ? "至少 " + amt.replace(/^at least\\s+/i, '') + " 點" : "至少 " + amt.replace(/^at least\\s+/i, '') + " 点");
-                return USE_TW ? ("您需要" + amtZh + " AI 點數才能傳送訊息。若要立即繼續使用 " + mod + "，請購買更多 AI 點數。") : ("您需要" + amtZh + " AI 额度才能发送消息。要立即继续使用 " + mod + "，请购买更多 AI 额度。");
-            });
-            multi = multi.replace(/Your plan's baseline quota will refresh on (.+?)\\./gi, (m, dt) => USE_TW ? ("您方案的基礎配額將於 " + dt + " 重新整理。") : ("您方案的基础配额将于 " + dt + " 刷新。"));
-            multi = multi.replace(/To continue using this model now, enable AI Credit overages\\./gi, () => USE_TW ? "若要立即繼續使用此模型，請啟用 AI 點數超額使用。" : "要立即继续使用此模型，请启用 AI 额度超额使用。");
-            if (multi !== normText) return multi;
         }
         if (/^Exceeded the rules token budget\\. Full rule content \\((.+?) tokens\\) was replaced with a lightweight file-path pointer in context\\.$/i.test(normText)) {
             return normText.replace(/^Exceeded the rules token budget\\. Full rule content \\((.+?) tokens\\) was replaced with a lightweight file-path pointer in context\\.$/i, (m, t) => USE_TW ? ("已超出規則權杖預算。完整規則內容（" + t + " 個權杖）已在上下文中替換為輕量級檔案路徑指標。") : ("已超出规则令牌预算。完整规则内容（" + t + " 个令牌）已在上下文中替换为轻量级文件路径指针。"));
@@ -1859,6 +1862,149 @@ function generateJs(preloadedDict) {
             });
         }
 
+        // Wave 5: 伺服器動態配額/模型說明與全站剩餘動態樣板
+        if (/^(?:Quota|Usage) is shared across (.+?)\\.?$/i.test(normText)) {
+            return normText.replace(/^(?:Quota|Usage) is shared across (.+?)\\.?$/i, (m, x) => USE_TW ? ("配額由 " + x + " 共用。") : ("配额由 " + x + " 共享。"));
+        }
+        if (/^Shared (?:quota|usage) (?:across|between|for) (.+?)\\.?$/i.test(normText)) {
+            return normText.replace(/^Shared (?:quota|usage) (?:across|between|for) (.+?)\\.?$/i, (m, x) => USE_TW ? (x + " 共用配額。") : (x + " 共享配额。"));
+        }
+        if (/^(.+?) share (?:a )?(?:common )?quota(?: pool)?\\.?$/i.test(normText)) {
+            return normText.replace(/^(.+?) share (?:a )?(?:common )?quota(?: pool)?\\.?$/i, (m, x) => USE_TW ? (x + " 共用同一配額。") : (x + " 共享同一配额。"));
+        }
+        if (/^You have used (\\d+)% of your (.+?) (?:quota|limit)\\.?$/i.test(normText)) {
+            return normText.replace(/^You have used (\\d+)% of your (.+?) (?:quota|limit)\\.?$/i, (m, p, x) => USE_TW ? ("您已使用 " + x + " 配額的 " + p + "%。") : ("您已使用 " + x + " 配额的 " + p + "%。"));
+        }
+        if (/^(?:Quota|Limit) (resets|refreshes) (?:in|every|on|at) (.+?)\\.?$/i.test(normText)) {
+            return normText.replace(/^(?:Quota|Limit) (resets|refreshes) (?:in|every|on|at) (.+?)\\.?$/i, (m, act, t) => {
+                const actZh = /^refreshes$/i.test(act) ? (USE_TW ? "重新整理" : "刷新") : (USE_TW ? "重設" : "重置");
+                return (USE_TW ? "配額將於 " : "配额将于 ") + _trDuration(t) + " " + actZh + "。";
+            });
+        }
+        if (/^Refreshes rolling every (.+?)\\.?$/i.test(normText)) {
+            return normText.replace(/^Refreshes rolling every (.+?)\\.?$/i, (m, t) => USE_TW ? ("每 " + _trDuration(t) + " 滾動重新整理。") : ("每 " + _trDuration(t) + " 滚动刷新。"));
+        }
+        if (/^Rolling (\\d+[smhd]|\\d+\\s*(?:hour|day|minute|week)s?) (?:window|limit)\\.?$/i.test(normText)) {
+            return normText.replace(/^Rolling (\\d+[smhd]|\\d+\\s*(?:hour|day|minute|week)s?) (?:window|limit)\\.?$/i, (m, t) => USE_TW ? (_trDuration(t) + "滾動視窗") : (_trDuration(t) + "滚动窗口"));
+        }
+        if (/^(?:Uses|Consumes) (?:more|higher|extra|\\d+(?:\\.\\d+)?x) quota(.*)$/i.test(normText)) {
+            return normText.replace(/^(?:Uses|Consumes) (more|higher|extra|\\d+(?:\\.\\d+)?x) quota(.*)$/i, (m, q, rest) => (USE_TW ? "消耗較多配額" : "消耗较多配额") + (rest ? rest : ""));
+        }
+        if (/^May (?:use|consume) (?:more|higher|extra) quota(.*)$/i.test(normText)) {
+            return normText.replace(/^May (?:use|consume) (more|higher|extra) quota(.*)$/i, (m, q, rest) => (USE_TW ? "可能會消耗較多配額" : "可能会消耗较多配额") + (rest ? rest : ""));
+        }
+        if (/^Available (?:on|with|for) (.+?) plans?\\.?$/i.test(normText)) {
+            return normText.replace(/^Available (?:on|with|for) (.+?) plans?\\.?$/i, (m, p) => USE_TW ? ("適用於 " + p + " 方案。") : ("适用于 " + p + " 方案。"));
+        }
+        if (/^Upgrade to (.+?) (?:for|to) (.+?)\\.?$/i.test(normText)) {
+            return normText.replace(/^Upgrade to (.+?) (?:for|to) (.+?)\\.?$/i, (m, p, r) => USE_TW ? ("升級至 " + p + " 以取得 " + r + "。") : ("升级到 " + p + " 以获取 " + r + "。"));
+        }
+        if (/^Requires (?:a |an )?(.+?) (?:plan|subscription)\\.?$/i.test(normText)) {
+            return normText.replace(/^Requires (?:a |an )?(.+?) (?:plan|subscription)\\.?$/i, (m, p) => USE_TW ? ("需要 " + p + " 方案。") : ("需要 " + p + " 方案。"));
+        }
+        if (/^Not available on your (.+?) plan\\.?$/i.test(normText)) {
+            return normText.replace(/^Not available on your (.+?) plan\\.?$/i, (m, p) => USE_TW ? ("您的 " + p + " 方案不適用。") : ("您的 " + p + " 方案不可用。"));
+        }
+        if (/^([A-Za-z0-9 _.-]{2,32}) setting$/i.test(normText)) {
+            return normText.replace(/^([A-Za-z0-9 _.-]{2,32}) setting$/i, (m, p) => {
+                const pZh = map.get(p) || lowerMap.get(p.toLowerCase()) || p;
+                return pZh + (USE_TW ? " 設定" : " 设置");
+            });
+        }
+        if (/^Give each Best of N fork a full clone of your workspace, including its local commit history\\..*$/i.test(normText)) {
+            return USE_TW ? "為每個多模型擇優分支建立工作區的完整複本（包含本機提交歷史紀錄）。選擇勝出者後，您的工作區將套用該分支的狀態，因此其產生的提交都會保留。建立分支的時間會比預設的 CitC 複製更長。" : "为每个多模型择优分支创建工作区的完整克隆（包括本地提交历史记录）。选择胜出者后，您的工作区将应用该分支的状态，因此它所做的提交都会保留。创建分支比默认的 CitC 克隆耗时更长。";
+        }
+        if (/^Give each Best of N fork its own clone of your Git repository instead of a copy-on-write overlay\\..*$/i.test(normText)) {
+            return USE_TW ? "為每個多模型擇優分支建立獨立的 Git 儲存庫複本，而非寫入時複製覆蓋層。每個分支都是真正的儲存庫，因此當您選為勝出者時，其提交將會保留。建立分支需要較長時間，且等待時間會隨儲存庫大小增加。" : "为每个多模型择优分支创建独立的 Git 仓库克隆，而不是写时复制叠加层。每个分支都是一个真正的仓库，因此当您将其选为胜出者时，所做的提交都会保留。创建分支耗时更长，且等待时间会随仓库大小增长。";
+        }
+        if (/^(.+?): ([\\d,]+) tokens$/i.test(normText)) {
+            return normText.replace(/^(.+?): ([\\d,]+) tokens$/i, (m, lbl, n) => {
+                const lZh = map.get(lbl) || lowerMap.get(lbl.toLowerCase()) || lbl;
+                return lZh + "：" + n + (USE_TW ? " 個權杖" : " 个令牌");
+            });
+        }
+        if (/^Uploading (.+?)(?:\\.\\.\\.|…)$/i.test(normText)) {
+            return normText.replace(/^Uploading (.+?)(?:\\.\\.\\.|…)$/i, (m, f) => (USE_TW ? "正在上傳 " : "正在上传 ") + f + "…");
+        }
+        if (/^(Preview|Retry uploading|Upload failed for|Cancel) (.+)$/i.test(normText)) {
+            return normText.replace(/^(Preview|Retry uploading|Upload failed for|Cancel) (.+)$/i, (m, act, f) => {
+                const al = act.toLowerCase();
+                if (al === 'preview') return (USE_TW ? "預覽 " : "预览 ") + f;
+                if (al === 'retry uploading') return (USE_TW ? "重試上傳 " : "重试上传 ") + f;
+                if (al === 'upload failed for') return f + (USE_TW ? " 上傳失敗" : " 上传失败");
+                return (USE_TW ? "取消 " : "取消 ") + f;
+            });
+        }
+        if (/^Remove (.+?) from list$/i.test(normText)) {
+            return normText.replace(/^Remove (.+?) from list$/i, (m, f) => (USE_TW ? "從清單中移除 " : "从列表中移除 ") + f);
+        }
+        if (/^Show (.+?) in folder$/i.test(normText)) {
+            return normText.replace(/^Show (.+?) in folder$/i, (m, f) => (USE_TW ? "在資料夾中顯示 " : "在文件夹中显示 ") + f);
+        }
+        if (/^(.+?) download progress$/i.test(normText)) {
+            return normText.replace(/^(.+?) download progress$/i, (m, f) => f + (USE_TW ? " 下載進度" : " 下载进度"));
+        }
+        if (/^Could not attach folder "(.+?)": (.+)$/i.test(normText)) {
+            return normText.replace(/^Could not attach folder "(.+?)": (.+)$/i, (m, f, err) => (USE_TW ? "無法附加資料夾「" + f + "」：" : "无法附加文件夹“" + f + "”：") + err);
+        }
+        if (/^Could not attach image: (.+)$/i.test(normText)) {
+            return normText.replace(/^Could not attach image: (.+)$/i, (m, err) => (USE_TW ? "無法附加圖片：" : "无法附加图片：") + err);
+        }
+        if (/^Could not read (.+?)\\.?$/i.test(normText)) {
+            return normText.replace(/^Could not read (.+?)\\.?$/i, (m, f) => (USE_TW ? "無法讀取 " : "无法读取 ") + f + "。");
+        }
+        if (/^Open (video|image) preview (\\d+) of (\\d+)$/i.test(normText)) {
+            return normText.replace(/^Open (video|image) preview (\\d+) of (\\d+)$/i, (m, k, a, b) => (USE_TW ? "開啟第 " + a + " / " + b + " 個" + (/video/i.test(k) ? "影片" : "圖片") + "預覽" : "打开第 " + a + " / " + b + " 个" + (/video/i.test(k) ? "视频" : "图片") + "预览"));
+        }
+        if (/^Resume the conversation to start its workspace again, then start the server on port (\\d+) and retry\\.$/i.test(normText)) {
+            return normText.replace(/^Resume the conversation to start its workspace again, then start the server on port (\\d+) and retry\\.$/i, (m, p) => USE_TW ? ("請恢復對話以重新啟動工作區，接著在連接埠 " + p + " 啟動伺服器後重試。") : ("请恢复会话以重新启动工作区，然后在端口 " + p + " 启动服务器并重试。"));
+        }
+        if (/^No server is listening on port (\\d+) inside the remote workspace\\. Start it, or ask the agent to, then retry\\.$/i.test(normText)) {
+            return normText.replace(/^No server is listening on port (\\d+) inside the remote workspace\\. Start it, or ask the agent to, then retry\\.$/i, (m, p) => USE_TW ? ("遠端工作區內的連接埠 " + p + " 上沒有伺服器正在接聽。請啟動伺服器（或請代理程式代為啟動）後再重試。") : ("远程工作区内的端口 " + p + " 上没有服务器正在监听。请启动服务器（或让智能体启动）后再重试。"));
+        }
+        if (/^The certificate was rejected \\((.+?)\\)\\.$/i.test(normText)) {
+            return normText.replace(/^The certificate was rejected \\((.+?)\\)\\.$/i, (m, r) => USE_TW ? ("憑證已被拒絕（" + r + "）。") : ("证书已被拒绝（" + r + "）。"));
+        }
+        if (/^(.+?)'s server IP address could not be found\\.$/i.test(normText)) {
+            return normText.replace(/^(.+?)'s server IP address could not be found\\.$/i, (m, h) => USE_TW ? ("找不到 " + h + " 的伺服器 IP 位址。") : ("找不到 " + h + " 的服务器 IP 地址。"));
+        }
+        if (/^(.+?) refused to connect\\.$/i.test(normText)) {
+            return normText.replace(/^(.+?) refused to connect\\.$/i, (m, h) => h + (USE_TW ? " 拒絕連線。" : " 拒绝连接。"));
+        }
+        if (/^(.+?) took too long to respond\\.$/i.test(normText)) {
+            return normText.replace(/^(.+?) took too long to respond\\.$/i, (m, h) => h + (USE_TW ? " 回應時間過長。" : " 响应时间过长。"));
+        }
+        if (/^(.+?) could not find the requested page\\.$/i.test(normText)) {
+            return normText.replace(/^(.+?) could not find the requested page\\.$/i, (m, h) => h + (USE_TW ? " 找不到要求的頁面。" : " 找不到请求的页面。"));
+        }
+        if (/^(.+?) is currently unable to handle this request\\.$/i.test(normText)) {
+            return normText.replace(/^(.+?) is currently unable to handle this request\\.$/i, (m, h) => h + (USE_TW ? " 目前無法處理此要求。" : " 当前无法处理此请求。"));
+        }
+        if (/^Blocked navigation to "(.+?)"$/i.test(normText)) {
+            return normText.replace(/^Blocked navigation to "(.+?)"$/i, (m, u) => (USE_TW ? "已封鎖導覽至「" : "已阻止导航到“") + u + (USE_TW ? "」" : "”"));
+        }
+        if (/^(\\d+) Comments?$/i.test(normText)) {
+            return normText.replace(/^(\\d+) Comments?$/i, (m, n) => n + (USE_TW ? " 則評論" : " 条评论"));
+        }
+        if (/^Source (\\d+)$/i.test(normText)) {
+            return normText.replace(/^Source (\\d+)$/i, (m, n) => (USE_TW ? "來源 " : "来源 ") + n);
+        }
+        if (/^(\\d+)\\x2f(\\d+) steps$/i.test(normText)) {
+            return normText.replace(/^(\\d+)\\x2f(\\d+) steps$/i, (m, a, b) => a + "/" + b + (USE_TW ? " 個步驟" : " 个步骤"));
+        }
+        if (/^(\\d+) files? changed$/i.test(normText)) {
+            return normText.replace(/^(\\d+) files? changed$/i, (m, n) => n + (USE_TW ? " 個檔案已變更" : " 个文件已更改"));
+        }
+        if (/^(\\d+) pinned conversations?$/i.test(normText)) {
+            return normText.replace(/^(\\d+) pinned conversations?$/i, (m, n) => n + (USE_TW ? " 個已釘選的對話" : " 个已置顶的会话"));
+        }
+        if (/^(.+?) is no longer available\\. Runs use (.+?) instead\\.$/i.test(normText)) {
+            return normText.replace(/^(.+?) is no longer available\\. Runs use (.+?) instead\\.$/i, (m, a, b) => USE_TW ? (a + " 已不再提供，執行時將改用 " + b + "。") : (a + " 已不再可用，运行时将改用 " + b + "。"));
+        }
+        if (/^(.+?) is no longer available\\. Runs will fail until you pick another model\\.$/i.test(normText)) {
+            return normText.replace(/^(.+?) is no longer available\\. Runs will fail until you pick another model\\.$/i, (m, a) => USE_TW ? (a + " 已不再提供。在您選擇其他模型前，執行將會失敗。") : (a + " 已不再可用。在您选择其他模型前，运行将会失败。"));
+        }
+
         return null;
     }
 
@@ -2006,6 +2152,99 @@ function generateJs(preloadedDict) {
                         }
                     }
                 }
+                if (/^\\d+\\s+insertions?\\s*\\(\\+\\)$/i.test(elText)) {
+                    const textChildren = Array.from(node.childNodes).filter(c => c.nodeType === Node.TEXT_NODE);
+                    if (textChildren.length >= 2) {
+                        const m = elText.match(/^(\\d+)\\s+insertions?\\s*\\(\\+\\)$/i);
+                        if (m) {
+                            textChildren[0].nodeValue = (USE_TW ? '新增 ' : '新增 ') + m[1] + ' 行 (+)';
+                            for (let ci = 1; ci < textChildren.length; ci++) textChildren[ci].nodeValue = '';
+                            translatedValues.set(textChildren[0], textChildren[0].nodeValue);
+                        }
+                    }
+                }
+                if (/^\\d+\\s+deletions?\\s*\\(-\\)$/i.test(elText)) {
+                    const textChildren = Array.from(node.childNodes).filter(c => c.nodeType === Node.TEXT_NODE);
+                    if (textChildren.length >= 2) {
+                        const m = elText.match(/^(\\d+)\\s+deletions?\\s*\\(-\\)$/i);
+                        if (m) {
+                            textChildren[0].nodeValue = (USE_TW ? '刪除 ' : '删除 ') + m[1] + ' 行 (-)';
+                            for (let ci = 1; ci < textChildren.length; ci++) textChildren[ci].nodeValue = '';
+                            translatedValues.set(textChildren[0], textChildren[0].nodeValue);
+                        }
+                    }
+                }
+                if (/^Start Best-of-\\d+$/i.test(elText)) {
+                    const textChildren = Array.from(node.childNodes).filter(c => c.nodeType === Node.TEXT_NODE);
+                    if (textChildren.length >= 1 && /^Start Best-of-/i.test(textChildren[0].nodeValue)) {
+                        const m = elText.match(/^Start Best-of-(\\d+)$/i);
+                        if (m) {
+                            textChildren[0].nodeValue = USE_TW ? ('開始 ' + m[1] + ' 模型擇優') : ('开始 ' + m[1] + ' 模型择优');
+                            for (let ci = 1; ci < textChildren.length; ci++) textChildren[ci].nodeValue = '';
+                            translatedValues.set(textChildren[0], textChildren[0].nodeValue);
+                        }
+                    }
+                }
+                if (/^Handler #\\d+$/i.test(elText)) {
+                    const textChildren = Array.from(node.childNodes).filter(c => c.nodeType === Node.TEXT_NODE);
+                    if (textChildren.length >= 1 && /^Handler #/i.test(textChildren[0].nodeValue)) {
+                        textChildren[0].nodeValue = USE_TW ? '處理常式 #' : '处理程序 #';
+                        translatedValues.set(textChildren[0], textChildren[0].nodeValue);
+                    }
+                }
+                if (/^\\d+\\s+Conflicts?$/i.test(elText)) {
+                    const textChildren = Array.from(node.childNodes).filter(c => c.nodeType === Node.TEXT_NODE);
+                    if (textChildren.length >= 2) {
+                        for (const tc of textChildren) {
+                            if (/^\\s*Conflicts?$/i.test(tc.nodeValue)) {
+                                tc.nodeValue = USE_TW ? ' 個衝突' : ' 个冲突';
+                                translatedValues.set(tc, tc.nodeValue);
+                            } else if (tc.nodeValue === 's') {
+                                tc.nodeValue = '';
+                                translatedValues.set(tc, '');
+                            }
+                        }
+                    }
+                }
+                if (/^\\d+\\s+questions?$/i.test(elText)) {
+                    const textChildren = Array.from(node.childNodes).filter(c => c.nodeType === Node.TEXT_NODE);
+                    if (textChildren.length >= 2) {
+                        for (const tc of textChildren) {
+                            if (/^\\s*questions?$/i.test(tc.nodeValue)) {
+                                tc.nodeValue = USE_TW ? ' 個問題' : ' 个问题';
+                                translatedValues.set(tc, tc.nodeValue);
+                            } else if (tc.nodeValue === 's') {
+                                tc.nodeValue = '';
+                                translatedValues.set(tc, '');
+                            }
+                        }
+                    }
+                }
+                if (/^\\([\\d,]+\\s+tokens?\\)$/i.test(elText)) {
+                    const textChildren = Array.from(node.childNodes).filter(c => c.nodeType === Node.TEXT_NODE);
+                    if (textChildren.length >= 2) {
+                        for (const tc of textChildren) {
+                            if (/^\\s*tokens?\\)$/i.test(tc.nodeValue)) {
+                                tc.nodeValue = USE_TW ? ' 個權杖)' : ' 个令牌)';
+                                translatedValues.set(tc, tc.nodeValue);
+                            }
+                        }
+                    }
+                }
+                if (/^No messages matching [“"].+[”"] in loaded messages\\.?$/i.test(elText)) {
+                    const textChildren = Array.from(node.childNodes).filter(c => c.nodeType === Node.TEXT_NODE);
+                    if (textChildren.length >= 2) {
+                        if (/^No messages matching/i.test(textChildren[0].nodeValue)) {
+                            textChildren[0].nodeValue = USE_TW ? '在已載入訊息中找不到符合「' : '在已加载消息中找不到与“';
+                            translatedValues.set(textChildren[0], textChildren[0].nodeValue);
+                        }
+                        const lastTc = textChildren[textChildren.length - 1];
+                        if (/in loaded messages/i.test(lastTc.nodeValue)) {
+                            lastTc.nodeValue = USE_TW ? '」的結果。' : '”匹配的结果。';
+                            translatedValues.set(lastTc, lastTc.nodeValue);
+                        }
+                    }
+                }
                 if (/^Show\\s+\\d+\\s+more(?:\\.\\.\\.|…)?$/i.test(elText)) {
                     const textChildren = Array.from(node.childNodes).filter(c => c.nodeType === Node.TEXT_NODE);
                     if (textChildren.length >= 2) {
@@ -2080,7 +2319,7 @@ function generateJs(preloadedDict) {
 
                 if (originalVal.trim() === 'New' && node.parentElement && typeof node.parentElement.closest === 'function') {
                     const pill = node.parentElement.closest('.rounded-full');
-                    if (pill && (pill.hasAttribute('data-tooltip-id') || pill.closest('[data-testid^="model-selector"]'))) {
+                    if (pill && (pill.hasAttribute('data-tooltip-id') || pill.classList.contains('bg-secondary') || pill.closest('[data-testid^="model-selector"], [role="menu"], [role="menuitem"]'))) {
                         node.nodeValue = originalVal.replace('New', '新功能');
                         translatedValues.set(node, node.nodeValue);
                         return;
@@ -2639,21 +2878,24 @@ function generateJs(preloadedDict) {
                         return vZh + " " + cleanRest;
                     });
                 } else if (valNorm.length > 15) {
-                    // 2. 长句子串滑动替换与末尾截断智能匹配 (仅当原句带有省略号截断时，才允许基于长前缀匹配)
+                    // 2. 长句子串滑动替换与末尾截断智能匹配 (使用正规化字串比对，支援弯引号与换行)
+                    let slideVal = valNorm;
                     let longHits = 0;
                     for (const [key, translated] of longEntries) {
-                        if (key.length > 15 && newVal.includes(key)) {
-                            newVal = newVal.split(key).join(translated);
+                        if (key.length > 15 && slideVal.includes(key)) {
+                            slideVal = slideVal.split(key).join(translated);
                             longHits++;
-                            if (longHits >= 3) break;
+                            if (longHits >= 4) break;
                         } else if (longHits === 0 && (valNorm.endsWith('...') || valNorm.endsWith('…')) && valNorm.length >= 35) {
                             const cleanVal = valNorm.replace(/(\\.\\.\\.|…)$/, '').trim().toLowerCase();
                             if (cleanVal.length >= 30 && key.toLowerCase().startsWith(cleanVal)) {
-                                newVal = translated;
+                                slideVal = translated;
+                                longHits = 1;
                                 break;
                             }
                         }
                     }
+                    if (longHits > 0) newVal = slideVal;
                 }
 
                 if (!/[\\u4e00-\\u9fff]/.test(newVal) && node.parentElement && typeof node.parentElement.closest === 'function') {
@@ -2712,7 +2954,7 @@ function generateJs(preloadedDict) {
 
     const startEngine = () => {
         translateDocumentTitle();
-        const target = document.body || document.documentElement;
+        const target = document.documentElement || document.body;
         if (target) {
             try {
                 observeRoot(target);
@@ -2833,6 +3075,149 @@ function queryWin32ProcessDetails(imageNames) {
         const parsed = JSON.parse(out);
         return Array.isArray(parsed) ? parsed : (parsed ? [parsed] : []);
     } catch (_) {
+        // Wave 5: 伺服器動態配額/模型說明與全站剩餘動態樣板
+        if (/^(?:Quota|Usage) is shared across (.+?)\\.?$/i.test(normText)) {
+            return normText.replace(/^(?:Quota|Usage) is shared across (.+?)\\.?$/i, (m, x) => USE_TW ? ("配額由 " + x + " 共用。") : ("配额由 " + x + " 共享。"));
+        }
+        if (/^Shared (?:quota|usage) (?:across|between|for) (.+?)\\.?$/i.test(normText)) {
+            return normText.replace(/^Shared (?:quota|usage) (?:across|between|for) (.+?)\\.?$/i, (m, x) => USE_TW ? (x + " 共用配額。") : (x + " 共享配额。"));
+        }
+        if (/^(.+?) share (?:a )?(?:common )?quota(?: pool)?\\.?$/i.test(normText)) {
+            return normText.replace(/^(.+?) share (?:a )?(?:common )?quota(?: pool)?\\.?$/i, (m, x) => USE_TW ? (x + " 共用同一配額。") : (x + " 共享同一配额。"));
+        }
+        if (/^You have used (\\d+)% of your (.+?) (?:quota|limit)\\.?$/i.test(normText)) {
+            return normText.replace(/^You have used (\\d+)% of your (.+?) (?:quota|limit)\\.?$/i, (m, p, x) => USE_TW ? ("您已使用 " + x + " 配額的 " + p + "%。") : ("您已使用 " + x + " 配额的 " + p + "%。"));
+        }
+        if (/^(?:Quota|Limit) (resets|refreshes) (?:in|every|on|at) (.+?)\\.?$/i.test(normText)) {
+            return normText.replace(/^(?:Quota|Limit) (resets|refreshes) (?:in|every|on|at) (.+?)\\.?$/i, (m, act, t) => {
+                const actZh = /^refreshes$/i.test(act) ? (USE_TW ? "重新整理" : "刷新") : (USE_TW ? "重設" : "重置");
+                return (USE_TW ? "配額將於 " : "配额将于 ") + _trDuration(t) + " " + actZh + "。";
+            });
+        }
+        if (/^Refreshes rolling every (.+?)\\.?$/i.test(normText)) {
+            return normText.replace(/^Refreshes rolling every (.+?)\\.?$/i, (m, t) => USE_TW ? ("每 " + _trDuration(t) + " 滾動重新整理。") : ("每 " + _trDuration(t) + " 滚动刷新。"));
+        }
+        if (/^Rolling (\\d+[smhd]|\\d+\\s*(?:hour|day|minute|week)s?) (?:window|limit)\\.?$/i.test(normText)) {
+            return normText.replace(/^Rolling (\\d+[smhd]|\\d+\\s*(?:hour|day|minute|week)s?) (?:window|limit)\\.?$/i, (m, t) => USE_TW ? (_trDuration(t) + "滾動視窗") : (_trDuration(t) + "滚动窗口"));
+        }
+        if (/^(?:Uses|Consumes) (?:more|higher|extra|\\d+(?:\\.\\d+)?x) quota(.*)$/i.test(normText)) {
+            return normText.replace(/^(?:Uses|Consumes) (more|higher|extra|\\d+(?:\\.\\d+)?x) quota(.*)$/i, (m, q, rest) => (USE_TW ? "消耗較多配額" : "消耗较多配额") + (rest ? rest : ""));
+        }
+        if (/^May (?:use|consume) (?:more|higher|extra) quota(.*)$/i.test(normText)) {
+            return normText.replace(/^May (?:use|consume) (more|higher|extra) quota(.*)$/i, (m, q, rest) => (USE_TW ? "可能會消耗較多配額" : "可能会消耗较多配额") + (rest ? rest : ""));
+        }
+        if (/^Available (?:on|with|for) (.+?) plans?\\.?$/i.test(normText)) {
+            return normText.replace(/^Available (?:on|with|for) (.+?) plans?\\.?$/i, (m, p) => USE_TW ? ("適用於 " + p + " 方案。") : ("适用于 " + p + " 方案。"));
+        }
+        if (/^Upgrade to (.+?) (?:for|to) (.+?)\\.?$/i.test(normText)) {
+            return normText.replace(/^Upgrade to (.+?) (?:for|to) (.+?)\\.?$/i, (m, p, r) => USE_TW ? ("升級至 " + p + " 以取得 " + r + "。") : ("升级到 " + p + " 以获取 " + r + "。"));
+        }
+        if (/^Requires (?:a |an )?(.+?) (?:plan|subscription)\\.?$/i.test(normText)) {
+            return normText.replace(/^Requires (?:a |an )?(.+?) (?:plan|subscription)\\.?$/i, (m, p) => USE_TW ? ("需要 " + p + " 方案。") : ("需要 " + p + " 方案。"));
+        }
+        if (/^Not available on your (.+?) plan\\.?$/i.test(normText)) {
+            return normText.replace(/^Not available on your (.+?) plan\\.?$/i, (m, p) => USE_TW ? ("您的 " + p + " 方案不適用。") : ("您的 " + p + " 方案不可用。"));
+        }
+        if (/^([A-Za-z0-9 _.-]{2,32}) setting$/i.test(normText)) {
+            return normText.replace(/^([A-Za-z0-9 _.-]{2,32}) setting$/i, (m, p) => {
+                const pZh = map.get(p) || lowerMap.get(p.toLowerCase()) || p;
+                return pZh + (USE_TW ? " 設定" : " 设置");
+            });
+        }
+        if (/^Give each Best of N fork a full clone of your workspace, including its local commit history\\..*$/i.test(normText)) {
+            return USE_TW ? "為每個多模型擇優分支建立工作區的完整複本（包含本機提交歷史紀錄）。選擇勝出者後，您的工作區將套用該分支的狀態，因此其產生的提交都會保留。建立分支的時間會比預設的 CitC 複製更長。" : "为每个多模型择优分支创建工作区的完整克隆（包括本地提交历史记录）。选择胜出者后，您的工作区将应用该分支的状态，因此它所做的提交都会保留。创建分支比默认的 CitC 克隆耗时更长。";
+        }
+        if (/^Give each Best of N fork its own clone of your Git repository instead of a copy-on-write overlay\\..*$/i.test(normText)) {
+            return USE_TW ? "為每個多模型擇優分支建立獨立的 Git 儲存庫複本，而非寫入時複製覆蓋層。每個分支都是真正的儲存庫，因此當您選為勝出者時，其提交將會保留。建立分支需要較長時間，且等待時間會隨儲存庫大小增加。" : "为每个多模型择优分支创建独立的 Git 仓库克隆，而不是写时复制叠加层。每个分支都是一个真正的仓库，因此当您将其选为胜出者时，所做的提交都会保留。创建分支耗时更长，且等待时间会随仓库大小增长。";
+        }
+        if (/^(.+?): ([\\d,]+) tokens$/i.test(normText)) {
+            return normText.replace(/^(.+?): ([\\d,]+) tokens$/i, (m, lbl, n) => {
+                const lZh = map.get(lbl) || lowerMap.get(lbl.toLowerCase()) || lbl;
+                return lZh + "：" + n + (USE_TW ? " 個權杖" : " 个令牌");
+            });
+        }
+        if (/^Uploading (.+?)(?:\\.\\.\\.|…)$/i.test(normText)) {
+            return normText.replace(/^Uploading (.+?)(?:\\.\\.\\.|…)$/i, (m, f) => (USE_TW ? "正在上傳 " : "正在上传 ") + f + "…");
+        }
+        if (/^(Preview|Retry uploading|Upload failed for|Cancel) (.+)$/i.test(normText)) {
+            return normText.replace(/^(Preview|Retry uploading|Upload failed for|Cancel) (.+)$/i, (m, act, f) => {
+                const al = act.toLowerCase();
+                if (al === 'preview') return (USE_TW ? "預覽 " : "预览 ") + f;
+                if (al === 'retry uploading') return (USE_TW ? "重試上傳 " : "重试上传 ") + f;
+                if (al === 'upload failed for') return f + (USE_TW ? " 上傳失敗" : " 上传失败");
+                return (USE_TW ? "取消 " : "取消 ") + f;
+            });
+        }
+        if (/^Remove (.+?) from list$/i.test(normText)) {
+            return normText.replace(/^Remove (.+?) from list$/i, (m, f) => (USE_TW ? "從清單中移除 " : "从列表中移除 ") + f);
+        }
+        if (/^Show (.+?) in folder$/i.test(normText)) {
+            return normText.replace(/^Show (.+?) in folder$/i, (m, f) => (USE_TW ? "在資料夾中顯示 " : "在文件夹中显示 ") + f);
+        }
+        if (/^(.+?) download progress$/i.test(normText)) {
+            return normText.replace(/^(.+?) download progress$/i, (m, f) => f + (USE_TW ? " 下載進度" : " 下载进度"));
+        }
+        if (/^Could not attach folder "(.+?)": (.+)$/i.test(normText)) {
+            return normText.replace(/^Could not attach folder "(.+?)": (.+)$/i, (m, f, err) => (USE_TW ? "無法附加資料夾「" + f + "」：" : "无法附加文件夹“" + f + "”：") + err);
+        }
+        if (/^Could not attach image: (.+)$/i.test(normText)) {
+            return normText.replace(/^Could not attach image: (.+)$/i, (m, err) => (USE_TW ? "無法附加圖片：" : "无法附加图片：") + err);
+        }
+        if (/^Could not read (.+?)\\.?$/i.test(normText)) {
+            return normText.replace(/^Could not read (.+?)\\.?$/i, (m, f) => (USE_TW ? "無法讀取 " : "无法读取 ") + f + "。");
+        }
+        if (/^Open (video|image) preview (\\d+) of (\\d+)$/i.test(normText)) {
+            return normText.replace(/^Open (video|image) preview (\\d+) of (\\d+)$/i, (m, k, a, b) => (USE_TW ? "開啟第 " + a + " / " + b + " 個" + (/video/i.test(k) ? "影片" : "圖片") + "預覽" : "打开第 " + a + " / " + b + " 个" + (/video/i.test(k) ? "视频" : "图片") + "预览"));
+        }
+        if (/^Resume the conversation to start its workspace again, then start the server on port (\\d+) and retry\\.$/i.test(normText)) {
+            return normText.replace(/^Resume the conversation to start its workspace again, then start the server on port (\\d+) and retry\\.$/i, (m, p) => USE_TW ? ("請恢復對話以重新啟動工作區，接著在連接埠 " + p + " 啟動伺服器後重試。") : ("请恢复会话以重新启动工作区，然后在端口 " + p + " 启动服务器并重试。"));
+        }
+        if (/^No server is listening on port (\\d+) inside the remote workspace\\. Start it, or ask the agent to, then retry\\.$/i.test(normText)) {
+            return normText.replace(/^No server is listening on port (\\d+) inside the remote workspace\\. Start it, or ask the agent to, then retry\\.$/i, (m, p) => USE_TW ? ("遠端工作區內的連接埠 " + p + " 上沒有伺服器正在接聽。請啟動伺服器（或請代理程式代為啟動）後再重試。") : ("远程工作区内的端口 " + p + " 上没有服务器正在监听。请启动服务器（或让智能体启动）后再重试。"));
+        }
+        if (/^The certificate was rejected \\((.+?)\\)\\.$/i.test(normText)) {
+            return normText.replace(/^The certificate was rejected \\((.+?)\\)\\.$/i, (m, r) => USE_TW ? ("憑證已被拒絕（" + r + "）。") : ("证书已被拒绝（" + r + "）。"));
+        }
+        if (/^(.+?)'s server IP address could not be found\\.$/i.test(normText)) {
+            return normText.replace(/^(.+?)'s server IP address could not be found\\.$/i, (m, h) => USE_TW ? ("找不到 " + h + " 的伺服器 IP 位址。") : ("找不到 " + h + " 的服务器 IP 地址。"));
+        }
+        if (/^(.+?) refused to connect\\.$/i.test(normText)) {
+            return normText.replace(/^(.+?) refused to connect\\.$/i, (m, h) => h + (USE_TW ? " 拒絕連線。" : " 拒绝连接。"));
+        }
+        if (/^(.+?) took too long to respond\\.$/i.test(normText)) {
+            return normText.replace(/^(.+?) took too long to respond\\.$/i, (m, h) => h + (USE_TW ? " 回應時間過長。" : " 响应时间过长。"));
+        }
+        if (/^(.+?) could not find the requested page\\.$/i.test(normText)) {
+            return normText.replace(/^(.+?) could not find the requested page\\.$/i, (m, h) => h + (USE_TW ? " 找不到要求的頁面。" : " 找不到请求的页面。"));
+        }
+        if (/^(.+?) is currently unable to handle this request\\.$/i.test(normText)) {
+            return normText.replace(/^(.+?) is currently unable to handle this request\\.$/i, (m, h) => h + (USE_TW ? " 目前無法處理此要求。" : " 当前无法处理此请求。"));
+        }
+        if (/^Blocked navigation to "(.+?)"$/i.test(normText)) {
+            return normText.replace(/^Blocked navigation to "(.+?)"$/i, (m, u) => (USE_TW ? "已封鎖導覽至「" : "已阻止导航到“") + u + (USE_TW ? "」" : "”"));
+        }
+        if (/^(\\d+) Comments?$/i.test(normText)) {
+            return normText.replace(/^(\\d+) Comments?$/i, (m, n) => n + (USE_TW ? " 則評論" : " 条评论"));
+        }
+        if (/^Source (\\d+)$/i.test(normText)) {
+            return normText.replace(/^Source (\\d+)$/i, (m, n) => (USE_TW ? "來源 " : "来源 ") + n);
+        }
+        if (/^(\\d+)\\x2f(\\d+) steps$/i.test(normText)) {
+            return normText.replace(/^(\\d+)\\x2f(\\d+) steps$/i, (m, a, b) => a + "/" + b + (USE_TW ? " 個步驟" : " 个步骤"));
+        }
+        if (/^(\\d+) files? changed$/i.test(normText)) {
+            return normText.replace(/^(\\d+) files? changed$/i, (m, n) => n + (USE_TW ? " 個檔案已變更" : " 个文件已更改"));
+        }
+        if (/^(\\d+) pinned conversations?$/i.test(normText)) {
+            return normText.replace(/^(\\d+) pinned conversations?$/i, (m, n) => n + (USE_TW ? " 個已釘選的對話" : " 个已置顶的会话"));
+        }
+        if (/^(.+?) is no longer available\\. Runs use (.+?) instead\\.$/i.test(normText)) {
+            return normText.replace(/^(.+?) is no longer available\\. Runs use (.+?) instead\\.$/i, (m, a, b) => USE_TW ? (a + " 已不再提供，執行時將改用 " + b + "。") : (a + " 已不再可用，运行时将改用 " + b + "。"));
+        }
+        if (/^(.+?) is no longer available\\. Runs will fail until you pick another model\\.$/i.test(normText)) {
+            return normText.replace(/^(.+?) is no longer available\\. Runs will fail until you pick another model\\.$/i, (m, a) => USE_TW ? (a + " 已不再提供。在您選擇其他模型前，執行將會失敗。") : (a + " 已不再可用。在您选择其他模型前，运行将会失败。"));
+        }
+
         return null;
     }
 }
@@ -3393,6 +3778,9 @@ function install20(resourcesDir) {
         'dist/remote/sshPrompts.js',
         'dist/remote/signInCallback.js',
         'dist/remote/remoteManager.js',
+        'dist/remote/sshArgs.js',
+        'dist/remote/sshErrorText.js',
+        'dist/remote/sshConfigHosts.js',
         'dist/cablev2.js',
         'dist/computer/overlay.js'
     ];
@@ -3785,7 +4173,150 @@ function install20(resourcesDir) {
                 const _eu = (typeof electron_updater_1 !== 'undefined' && electron_updater_1) || require('electron-updater');
                 return _eu && _eu.autoUpdater ? _eu.autoUpdater : null;
             } catch (_e) {
-                return null;
+                // Wave 5: 伺服器動態配額/模型說明與全站剩餘動態樣板
+        if (/^(?:Quota|Usage) is shared across (.+?)\\.?$/i.test(normText)) {
+            return normText.replace(/^(?:Quota|Usage) is shared across (.+?)\\.?$/i, (m, x) => USE_TW ? ("配額由 " + x + " 共用。") : ("配额由 " + x + " 共享。"));
+        }
+        if (/^Shared (?:quota|usage) (?:across|between|for) (.+?)\\.?$/i.test(normText)) {
+            return normText.replace(/^Shared (?:quota|usage) (?:across|between|for) (.+?)\\.?$/i, (m, x) => USE_TW ? (x + " 共用配額。") : (x + " 共享配额。"));
+        }
+        if (/^(.+?) share (?:a )?(?:common )?quota(?: pool)?\\.?$/i.test(normText)) {
+            return normText.replace(/^(.+?) share (?:a )?(?:common )?quota(?: pool)?\\.?$/i, (m, x) => USE_TW ? (x + " 共用同一配額。") : (x + " 共享同一配额。"));
+        }
+        if (/^You have used (\\d+)% of your (.+?) (?:quota|limit)\\.?$/i.test(normText)) {
+            return normText.replace(/^You have used (\\d+)% of your (.+?) (?:quota|limit)\\.?$/i, (m, p, x) => USE_TW ? ("您已使用 " + x + " 配額的 " + p + "%。") : ("您已使用 " + x + " 配额的 " + p + "%。"));
+        }
+        if (/^(?:Quota|Limit) (resets|refreshes) (?:in|every|on|at) (.+?)\\.?$/i.test(normText)) {
+            return normText.replace(/^(?:Quota|Limit) (resets|refreshes) (?:in|every|on|at) (.+?)\\.?$/i, (m, act, t) => {
+                const actZh = /^refreshes$/i.test(act) ? (USE_TW ? "重新整理" : "刷新") : (USE_TW ? "重設" : "重置");
+                return (USE_TW ? "配額將於 " : "配额将于 ") + _trDuration(t) + " " + actZh + "。";
+            });
+        }
+        if (/^Refreshes rolling every (.+?)\\.?$/i.test(normText)) {
+            return normText.replace(/^Refreshes rolling every (.+?)\\.?$/i, (m, t) => USE_TW ? ("每 " + _trDuration(t) + " 滾動重新整理。") : ("每 " + _trDuration(t) + " 滚动刷新。"));
+        }
+        if (/^Rolling (\\d+[smhd]|\\d+\\s*(?:hour|day|minute|week)s?) (?:window|limit)\\.?$/i.test(normText)) {
+            return normText.replace(/^Rolling (\\d+[smhd]|\\d+\\s*(?:hour|day|minute|week)s?) (?:window|limit)\\.?$/i, (m, t) => USE_TW ? (_trDuration(t) + "滾動視窗") : (_trDuration(t) + "滚动窗口"));
+        }
+        if (/^(?:Uses|Consumes) (?:more|higher|extra|\\d+(?:\\.\\d+)?x) quota(.*)$/i.test(normText)) {
+            return normText.replace(/^(?:Uses|Consumes) (more|higher|extra|\\d+(?:\\.\\d+)?x) quota(.*)$/i, (m, q, rest) => (USE_TW ? "消耗較多配額" : "消耗较多配额") + (rest ? rest : ""));
+        }
+        if (/^May (?:use|consume) (?:more|higher|extra) quota(.*)$/i.test(normText)) {
+            return normText.replace(/^May (?:use|consume) (more|higher|extra) quota(.*)$/i, (m, q, rest) => (USE_TW ? "可能會消耗較多配額" : "可能会消耗较多配额") + (rest ? rest : ""));
+        }
+        if (/^Available (?:on|with|for) (.+?) plans?\\.?$/i.test(normText)) {
+            return normText.replace(/^Available (?:on|with|for) (.+?) plans?\\.?$/i, (m, p) => USE_TW ? ("適用於 " + p + " 方案。") : ("适用于 " + p + " 方案。"));
+        }
+        if (/^Upgrade to (.+?) (?:for|to) (.+?)\\.?$/i.test(normText)) {
+            return normText.replace(/^Upgrade to (.+?) (?:for|to) (.+?)\\.?$/i, (m, p, r) => USE_TW ? ("升級至 " + p + " 以取得 " + r + "。") : ("升级到 " + p + " 以获取 " + r + "。"));
+        }
+        if (/^Requires (?:a |an )?(.+?) (?:plan|subscription)\\.?$/i.test(normText)) {
+            return normText.replace(/^Requires (?:a |an )?(.+?) (?:plan|subscription)\\.?$/i, (m, p) => USE_TW ? ("需要 " + p + " 方案。") : ("需要 " + p + " 方案。"));
+        }
+        if (/^Not available on your (.+?) plan\\.?$/i.test(normText)) {
+            return normText.replace(/^Not available on your (.+?) plan\\.?$/i, (m, p) => USE_TW ? ("您的 " + p + " 方案不適用。") : ("您的 " + p + " 方案不可用。"));
+        }
+        if (/^([A-Za-z0-9 _.-]{2,32}) setting$/i.test(normText)) {
+            return normText.replace(/^([A-Za-z0-9 _.-]{2,32}) setting$/i, (m, p) => {
+                const pZh = map.get(p) || lowerMap.get(p.toLowerCase()) || p;
+                return pZh + (USE_TW ? " 設定" : " 设置");
+            });
+        }
+        if (/^Give each Best of N fork a full clone of your workspace, including its local commit history\\..*$/i.test(normText)) {
+            return USE_TW ? "為每個多模型擇優分支建立工作區的完整複本（包含本機提交歷史紀錄）。選擇勝出者後，您的工作區將套用該分支的狀態，因此其產生的提交都會保留。建立分支的時間會比預設的 CitC 複製更長。" : "为每个多模型择优分支创建工作区的完整克隆（包括本地提交历史记录）。选择胜出者后，您的工作区将应用该分支的状态，因此它所做的提交都会保留。创建分支比默认的 CitC 克隆耗时更长。";
+        }
+        if (/^Give each Best of N fork its own clone of your Git repository instead of a copy-on-write overlay\\..*$/i.test(normText)) {
+            return USE_TW ? "為每個多模型擇優分支建立獨立的 Git 儲存庫複本，而非寫入時複製覆蓋層。每個分支都是真正的儲存庫，因此當您選為勝出者時，其提交將會保留。建立分支需要較長時間，且等待時間會隨儲存庫大小增加。" : "为每个多模型择优分支创建独立的 Git 仓库克隆，而不是写时复制叠加层。每个分支都是一个真正的仓库，因此当您将其选为胜出者时，所做的提交都会保留。创建分支耗时更长，且等待时间会随仓库大小增长。";
+        }
+        if (/^(.+?): ([\\d,]+) tokens$/i.test(normText)) {
+            return normText.replace(/^(.+?): ([\\d,]+) tokens$/i, (m, lbl, n) => {
+                const lZh = map.get(lbl) || lowerMap.get(lbl.toLowerCase()) || lbl;
+                return lZh + "：" + n + (USE_TW ? " 個權杖" : " 个令牌");
+            });
+        }
+        if (/^Uploading (.+?)(?:\\.\\.\\.|…)$/i.test(normText)) {
+            return normText.replace(/^Uploading (.+?)(?:\\.\\.\\.|…)$/i, (m, f) => (USE_TW ? "正在上傳 " : "正在上传 ") + f + "…");
+        }
+        if (/^(Preview|Retry uploading|Upload failed for|Cancel) (.+)$/i.test(normText)) {
+            return normText.replace(/^(Preview|Retry uploading|Upload failed for|Cancel) (.+)$/i, (m, act, f) => {
+                const al = act.toLowerCase();
+                if (al === 'preview') return (USE_TW ? "預覽 " : "预览 ") + f;
+                if (al === 'retry uploading') return (USE_TW ? "重試上傳 " : "重试上传 ") + f;
+                if (al === 'upload failed for') return f + (USE_TW ? " 上傳失敗" : " 上传失败");
+                return (USE_TW ? "取消 " : "取消 ") + f;
+            });
+        }
+        if (/^Remove (.+?) from list$/i.test(normText)) {
+            return normText.replace(/^Remove (.+?) from list$/i, (m, f) => (USE_TW ? "從清單中移除 " : "从列表中移除 ") + f);
+        }
+        if (/^Show (.+?) in folder$/i.test(normText)) {
+            return normText.replace(/^Show (.+?) in folder$/i, (m, f) => (USE_TW ? "在資料夾中顯示 " : "在文件夹中显示 ") + f);
+        }
+        if (/^(.+?) download progress$/i.test(normText)) {
+            return normText.replace(/^(.+?) download progress$/i, (m, f) => f + (USE_TW ? " 下載進度" : " 下载进度"));
+        }
+        if (/^Could not attach folder "(.+?)": (.+)$/i.test(normText)) {
+            return normText.replace(/^Could not attach folder "(.+?)": (.+)$/i, (m, f, err) => (USE_TW ? "無法附加資料夾「" + f + "」：" : "无法附加文件夹“" + f + "”：") + err);
+        }
+        if (/^Could not attach image: (.+)$/i.test(normText)) {
+            return normText.replace(/^Could not attach image: (.+)$/i, (m, err) => (USE_TW ? "無法附加圖片：" : "无法附加图片：") + err);
+        }
+        if (/^Could not read (.+?)\\.?$/i.test(normText)) {
+            return normText.replace(/^Could not read (.+?)\\.?$/i, (m, f) => (USE_TW ? "無法讀取 " : "无法读取 ") + f + "。");
+        }
+        if (/^Open (video|image) preview (\\d+) of (\\d+)$/i.test(normText)) {
+            return normText.replace(/^Open (video|image) preview (\\d+) of (\\d+)$/i, (m, k, a, b) => (USE_TW ? "開啟第 " + a + " / " + b + " 個" + (/video/i.test(k) ? "影片" : "圖片") + "預覽" : "打开第 " + a + " / " + b + " 个" + (/video/i.test(k) ? "视频" : "图片") + "预览"));
+        }
+        if (/^Resume the conversation to start its workspace again, then start the server on port (\\d+) and retry\\.$/i.test(normText)) {
+            return normText.replace(/^Resume the conversation to start its workspace again, then start the server on port (\\d+) and retry\\.$/i, (m, p) => USE_TW ? ("請恢復對話以重新啟動工作區，接著在連接埠 " + p + " 啟動伺服器後重試。") : ("请恢复会话以重新启动工作区，然后在端口 " + p + " 启动服务器并重试。"));
+        }
+        if (/^No server is listening on port (\\d+) inside the remote workspace\\. Start it, or ask the agent to, then retry\\.$/i.test(normText)) {
+            return normText.replace(/^No server is listening on port (\\d+) inside the remote workspace\\. Start it, or ask the agent to, then retry\\.$/i, (m, p) => USE_TW ? ("遠端工作區內的連接埠 " + p + " 上沒有伺服器正在接聽。請啟動伺服器（或請代理程式代為啟動）後再重試。") : ("远程工作区内的端口 " + p + " 上没有服务器正在监听。请启动服务器（或让智能体启动）后再重试。"));
+        }
+        if (/^The certificate was rejected \\((.+?)\\)\\.$/i.test(normText)) {
+            return normText.replace(/^The certificate was rejected \\((.+?)\\)\\.$/i, (m, r) => USE_TW ? ("憑證已被拒絕（" + r + "）。") : ("证书已被拒绝（" + r + "）。"));
+        }
+        if (/^(.+?)'s server IP address could not be found\\.$/i.test(normText)) {
+            return normText.replace(/^(.+?)'s server IP address could not be found\\.$/i, (m, h) => USE_TW ? ("找不到 " + h + " 的伺服器 IP 位址。") : ("找不到 " + h + " 的服务器 IP 地址。"));
+        }
+        if (/^(.+?) refused to connect\\.$/i.test(normText)) {
+            return normText.replace(/^(.+?) refused to connect\\.$/i, (m, h) => h + (USE_TW ? " 拒絕連線。" : " 拒绝连接。"));
+        }
+        if (/^(.+?) took too long to respond\\.$/i.test(normText)) {
+            return normText.replace(/^(.+?) took too long to respond\\.$/i, (m, h) => h + (USE_TW ? " 回應時間過長。" : " 响应时间过长。"));
+        }
+        if (/^(.+?) could not find the requested page\\.$/i.test(normText)) {
+            return normText.replace(/^(.+?) could not find the requested page\\.$/i, (m, h) => h + (USE_TW ? " 找不到要求的頁面。" : " 找不到请求的页面。"));
+        }
+        if (/^(.+?) is currently unable to handle this request\\.$/i.test(normText)) {
+            return normText.replace(/^(.+?) is currently unable to handle this request\\.$/i, (m, h) => h + (USE_TW ? " 目前無法處理此要求。" : " 当前无法处理此请求。"));
+        }
+        if (/^Blocked navigation to "(.+?)"$/i.test(normText)) {
+            return normText.replace(/^Blocked navigation to "(.+?)"$/i, (m, u) => (USE_TW ? "已封鎖導覽至「" : "已阻止导航到“") + u + (USE_TW ? "」" : "”"));
+        }
+        if (/^(\\d+) Comments?$/i.test(normText)) {
+            return normText.replace(/^(\\d+) Comments?$/i, (m, n) => n + (USE_TW ? " 則評論" : " 条评论"));
+        }
+        if (/^Source (\\d+)$/i.test(normText)) {
+            return normText.replace(/^Source (\\d+)$/i, (m, n) => (USE_TW ? "來源 " : "来源 ") + n);
+        }
+        if (/^(\\d+)\\x2f(\\d+) steps$/i.test(normText)) {
+            return normText.replace(/^(\\d+)\\x2f(\\d+) steps$/i, (m, a, b) => a + "/" + b + (USE_TW ? " 個步驟" : " 个步骤"));
+        }
+        if (/^(\\d+) files? changed$/i.test(normText)) {
+            return normText.replace(/^(\\d+) files? changed$/i, (m, n) => n + (USE_TW ? " 個檔案已變更" : " 个文件已更改"));
+        }
+        if (/^(\\d+) pinned conversations?$/i.test(normText)) {
+            return normText.replace(/^(\\d+) pinned conversations?$/i, (m, n) => n + (USE_TW ? " 個已釘選的對話" : " 个已置顶的会话"));
+        }
+        if (/^(.+?) is no longer available\\. Runs use (.+?) instead\\.$/i.test(normText)) {
+            return normText.replace(/^(.+?) is no longer available\\. Runs use (.+?) instead\\.$/i, (m, a, b) => USE_TW ? (a + " 已不再提供，執行時將改用 " + b + "。") : (a + " 已不再可用，运行时将改用 " + b + "。"));
+        }
+        if (/^(.+?) is no longer available\\. Runs will fail until you pick another model\\.$/i.test(normText)) {
+            return normText.replace(/^(.+?) is no longer available\\. Runs will fail until you pick another model\\.$/i, (m, a) => USE_TW ? (a + " 已不再提供。在您選擇其他模型前，執行將會失敗。") : (a + " 已不再可用。在您选择其他模型前，运行将会失败。"));
+        }
+
+        return null;
             }
         }
         function _spawnLocalizationUpdateWatchdog(isSilentMode, shouldAutoRelaunch) {
@@ -4112,7 +4643,15 @@ function _trIpcNotif(opts) {
         wps = wps.replace("insecure: 'Not secure',", USE_TW ? "insecure: '不安全'," : "insecure: '不安全',");
         wps = wps.replace("dangerous: '⚠ Not secure',", USE_TW ? "dangerous: '⚠ 不安全'," : "dangerous: '⚠ 不安全',");
         wps = wps.replace("'Your connection to this site is not secure',", USE_TW ? "'您與此網站的連線並不安全'," : "'您与此网站的连接不安全',");
+        wps = wps.replace(
+            "    'You should not enter any sensitive information on this site (for ' +\n        'example, passwords or credit cards), because it could be stolen by ' +\n        'attackers.',",
+            USE_TW ? "    '請勿在此網站輸入任何敏感資訊（例如密碼或信用卡號），以免遭攻擊者竊取。'," : "    '请勿在此网站输入任何敏感信息（例如密码或信用卡号），以免遭攻击者窃取。',"
+        );
         wps = wps.replace("'Connection is secure',", USE_TW ? "'連線安全'," : "'连接安全',");
+        wps = wps.replace(
+            "        'Your information (for example, passwords or credit card numbers) is ' +\n            'private when it is sent to this site.',",
+            USE_TW ? "        '傳送至這個網站的資訊（例如密碼或信用卡號）都會受到隱私保護。'," : "        '发送到该网站的信息（例如密码或信用卡号）是私密的。',"
+        );
         wps = wps.replace("['Connection security information is not available for this page']", USE_TW ? "['此頁面的連線安全資訊無法使用']" : "['此页面的连接安全信息不可用']");
         wps = wps.replace("state.level === 'secure' ? 'Certificate is valid' : 'Certificate details'", USE_TW ? "state.level === 'secure' ? '憑證有效' : '憑證詳細資料'" : "state.level === 'secure' ? '证书有效' : '证书详情'");
         wps = wps.replace("label: 'Connection info…',", USE_TW ? "label: '連線資訊…'," : "label: '连接信息…',");
@@ -4134,8 +4673,17 @@ function _trIpcNotif(opts) {
         dp = dp.replace("reconnect: 'Reconnect',", USE_TW ? "reconnect: '重新連線'," : "reconnect: '重新连接',");
         dp = dp.replace("stop: 'Stop Server',", USE_TW ? "stop: '停止伺服器'," : "stop: '停止服务器',");
         dp = dp.replace("close: 'Close',", USE_TW ? "close: '關閉'," : "close: '关闭',");
+        dp = dp.replace("? 'Restarting…'", USE_TW ? "? '正在重新啟動…'" : "? '正在重启…'");
+        dp = dp.replace("? 'Reconnecting…'", USE_TW ? "? '正在重新連線…'" : "? '正在重新连接…'");
+        dp = dp.replace(": 'Disconnected';", USE_TW ? ": '已中斷連線';" : ": '已断开连接';");
+        dp = dp.replace("? `Restarting the Antigravity server on ${host}…`", USE_TW ? "? `正在重新啟動 ${host} 上的 Antigravity 伺服器…`" : "? `正在重启 ${host} 上的 Antigravity 服务器…`");
         dp = dp.replace("? `Reconnecting to ${host}…`", USE_TW ? "? `正在重新連線至 ${host}…`" : "? `正在重新连接到 ${host}…`");
         dp = dp.replace(": `Disconnected from ${host}`;", USE_TW ? ": `已與 ${host} 中斷連線`;" : ": `已与 ${host} 断开连接`;");
+        dp = dp.replace("? 'This window opens it again once it has started.'", USE_TW ? "? '伺服器啟動完成後，此視窗將會自動重新開啟。'" : "? '服务器启动完成后，此窗口将自动重新打开。'");
+        dp = dp.replace("? `Its server on ${host} stopped, and its agents with it.`", USE_TW ? "? `${host} 上的伺服器已停止，其代理程式也已隨之停止。`" : "? `${host} 上的服务器已停止，其智能体也已随之停止。`");
+        dp = dp.replace(": `Agents keep running on ${host}.`", USE_TW ? ": `代理程式仍在 ${host} 上繼續執行。`" : ": `智能体仍在 ${host} 上继续运行。`");
+        dp = dp.replace("? `Its agents on ${host} stopped with it.`", USE_TW ? "? `${host} 上的代理程式也已隨之停止。`" : "? `${host} 上的智能体也已随之停止。`");
+        dp = dp.replace(": `Agents keep running on ${host} unless its server stopped.`;", USE_TW ? ": `除非伺服器停止，否則代理程式會繼續在 ${host} 上執行。`;" : ": `除非服务器停止，否则智能体将继续在 ${host} 上运行。`;");
         if (dp !== extracted['dist/remote/disconnectedPage.js']) replacements['dist/remote/disconnectedPage.js'] = dp;
     }
 
@@ -4164,6 +4712,18 @@ function _trIpcNotif(opts) {
             USE_TW ? "page('您已成功驗證身分。', '您可以關閉此分頁並返回 Antigravity。')" : "page('您已成功通过身份验证。', '您可以关闭此标签页并返回 Antigravity。')"
         );
         sc = sc.replaceAll("page(\"Sign-in didn't finish\",", USE_TW ? "page('登入未完成'," : "page('登录未完成',");
+        sc = sc.replace(
+            "`Antigravity couldn't reach ${host} to finish signing in. ` +\n        'Sign in again from Antigravity.'",
+            USE_TW ? "`Antigravity 無法連線至 ${host} 以完成登入。請從 Antigravity 重新登入。`" : "`Antigravity 无法连接到 ${host} 以完成登录。请从 Antigravity 重新登录。`"
+        );
+        sc = sc.replace(
+            "'This sign-in came back from another server than the sign-in page you ' +\n        `agreed to, so Antigravity didn't pass it on to ${host}.`",
+            USE_TW ? "`此登入回應來自與您同意的登入頁面不同的伺服器，因此 Antigravity 未將其傳遞至 ${host}。`" : "`此登录响应来自与您同意的登录页面不同的服务器，因此 Antigravity 未将其传递给 ${host}。`"
+        );
+        sc = sc.replace(
+            "`Antigravity on ${host} couldn't finish signing in (HTTP ${status}). ` +\n        'Sign in again from Antigravity.'",
+            USE_TW ? "`${host} 上的 Antigravity 無法完成登入（HTTP ${status}）。請從 Antigravity 重新登入。`" : "`${host} 上的 Antigravity 无法完成登录（HTTP ${status}）。请从 Antigravity 重新登录。`"
+        );
         if (sc !== extracted['dist/remote/signInCallback.js']) replacements['dist/remote/signInCallback.js'] = sc;
     }
 
@@ -4193,7 +4753,79 @@ function _trIpcNotif(opts) {
         rm = rm.replace("buttons: ['Restart', 'Later'],", USE_TW ? "buttons: ['重新啟動', '稍後']," : "buttons: ['重启', '稍后'],");
         rm = rm.replace("title: 'Restart SSH server',", USE_TW ? "title: '重新啟動 SSH 伺服器'," : "title: '重启 SSH 服务器',");
         rm = rm.replace("message: `${label} is running server ${running}; this app is ${expected}. Restart the server now?`,", USE_TW ? "message: `${label} 正在執行伺服器 ${running}；此應用程式為 ${expected}。要立即重新啟動伺服器嗎？`," : "message: `${label} 正在运行服务器 ${running}；此应用为 ${expected}。要立即重启服务器吗？`,");
+        rm = rm.replace(
+            "detail: 'Agents running on this host will stop and its window will close. ' +\n                        'The server starts again the next time you connect.',",
+            USE_TW ? "detail: '在此主機上執行的代理程式將會停止，且視窗將會關閉。下次連線時伺服器會再次啟動。'," : "detail: '在此主机上运行的智能体将会停止，且窗口将会关闭。下次连接时服务器会再次启动。',"
+        );
+        rm = rm.replace(
+            "detail: `The page in this window comes from ${label}. If you allow it, that ` +\n                \"host can use this computer's microphone for voice whenever one of \" +\n                'its windows is open. Antigravity asks again after you quit it.',",
+            USE_TW ? "detail: `此視窗的頁面來自 ${label}。若您允許，只要該主機的任一視窗開啟中，即可使用這台電腦的麥克風進行語音輸入。結束 Antigravity 後將會再次詢問。`," : "detail: `此窗口的页面来自 ${label}。如果您允许，只要该主机的任一窗口处于打开状态，即可使用这台电脑的麦克风进行语音输入。退出 Antigravity 后会再次询问。`,"
+        );
+        rm = rm.replace(
+            "detail: 'Continue only if you just chose to sign in with your organization ' +\n                `in this window. ${entry.label} will get access to your ` +\n                \"organization's Google Cloud account.\\n\" +\n                (names\n                    ? `Workforce pool: ${names[1]}  Provider: ${names[2]}`\n                    : `Identity provider: ${provider}`),",
+            USE_TW ? "detail: '僅當您剛才在此視窗中選擇使用組織帳號登入時才繼續。' +\n                `${entry.label} 將會取得您組織的 Google Cloud 帳號存取權限。\\n` +\n                (names\n                    ? `工作負載集區：${names[1]}  提供者：${names[2]}`\n                    : `身分識別提供者：${provider}`)," : "detail: '仅当您刚才在此窗口中选择使用组织账号登录时才继续。' +\n                `${entry.label} 将会获得您组织的 Google Cloud 账号访问权限。\\n` +\n                (names\n                    ? `工作负载池：${names[1]}  提供方：${names[2]}`\n                    : `身份提供方：${provider}`),"
+        );
+        rm = rm.replace(
+            "detail: `Continue only if you just chose to sign in from the ${entry.label} ` +\n                'window. Your browser opens the sign-in page; once you sign in, ' +\n                `${entry.label} gets access to that account.\\n` +\n                `Sign-in page: ${(0, types_1.sanitizeRemoteText)(new URL(origin).host, 200)}`,",
+            USE_TW ? "detail: `僅當您剛才從 ${entry.label} 視窗選擇登入時才繼續。您的瀏覽器將會開啟登入頁面；登入後，${entry.label} 將取得該帳號的存取權限。\\n` +\n                `登入頁面：${(0, types_1.sanitizeRemoteText)(new URL(origin).host, 200)}`," : "detail: `仅当您刚才从 ${entry.label} 窗口选择登录时才继续。您的浏览器将打开登录页面；登录后，${entry.label} 将获得该账号的访问权限。\\n` +\n                `登录页面：${(0, types_1.sanitizeRemoteText)(new URL(origin).host, 200)}`,"
+        );
+        rm = rm.replace("? `This window's Antigravity server runs on ${host}, another machine that shares your home directory.`", USE_TW ? "? `此視窗的 Antigravity 伺服器正在 ${host}（另一台共用您家目錄的機器）上執行。`" : "? `此窗口的 Antigravity 服务器正在 ${host}（另一台共享您主目录的机器）上运行。`");
+        rm = rm.replace("? `Your Antigravity server runs on ${host}, another machine that shares your home directory.`", USE_TW ? "? `您的 Antigravity 伺服器正在 ${host}（另一台共用您家目錄的機器）上執行。`" : "? `您的 Antigravity 服务器正在 ${host}（另一台共享您主目录的机器）上运行。`");
+        rm = rm.replace(": `${host}, another machine that shares your home directory, started your Antigravity server.`,", USE_TW ? ": `${host}（另一台共用您家目錄的機器）啟動了您的 Antigravity 伺服器。`," : ": `${host}（另一台共享您主目录的机器）启动了您的 Antigravity 服务器。`,");
+        rm = rm.replace("const what = terminals === 0 ? 'agent or task' : 'agent, task or terminal';", USE_TW ? "const what = terminals === 0 ? '代理程式或任務' : '代理程式、任務或終端機';" : "const what = terminals === 0 ? '智能体或任务' : '智能体、任务或终端';");
+        rm = rm.replace("detail: `Any ${what} still running on it stops. The server starts again with this app's version.`,", USE_TW ? "detail: `其上仍在執行的任何${what}都將停止，伺服器將以目前應用程式的版本重新啟動。`," : "detail: `其上仍在运行的任何${what}都将停止，服务器将以当前应用版本重新启动。`,");
         if (rm !== extracted['dist/remote/remoteManager.js']) replacements['dist/remote/remoteManager.js'] = rm;
+    }
+
+    if (extracted['dist/remote/sshArgs.js']) {
+        let sa = extracted['dist/remote/sshArgs.js'];
+        sa = sa.replace("exports.LINUX_HOST_NEEDED = 'Antigravity needs a Linux host on x64 or arm64 with glibc 2.26 or newer.';", USE_TW ? "exports.LINUX_HOST_NEEDED = 'Antigravity 需要 glibc 2.26 或更新版本的 x64 / arm64 Linux 主機。';" : "exports.LINUX_HOST_NEEDED = 'Antigravity 需要 glibc 2.26 或更新版本的 x64 / arm64 Linux 主机。';");
+        sa = sa.replace("return `Couldn't connect to the SSH host (${String(code)}).`;", USE_TW ? "return `無法連線至 SSH 主機 (${String(code)})。`;" : "return `无法连接到 SSH 主机 (${String(code)})。`;");
+        sa = sa.replace("yes: 'SSH authentication failed. Check your password, code or keys, then try again.',", USE_TW ? "yes: 'SSH 驗證失敗。請檢查您的密碼、驗證碼或金鑰後再試一次。'," : "yes: 'SSH 身份验证失败。请检查您的密码、验证码或密钥后重试。',");
+        sa = sa.replace("onReconnect: 'SSH authentication failed. Click Reconnect to sign in again.',", USE_TW ? "onReconnect: 'SSH 驗證失敗。請按一下「重新連線」以再次登入。'," : "onReconnect: 'SSH 身份验证失败。请点击“重新连接”以再次登录。',");
+        sa = sa.replace("no: \"SSH authentication failed. Antigravity can't answer password or code prompts on Windows yet: set up key-based login with ssh-agent, then try again.\",", USE_TW ? "no: 'SSH 驗證失敗。Antigravity 目前尚無法在 Windows 上回應密碼或驗證碼提示：請先透過 ssh-agent 設定金鑰登入後再試一次。'," : "no: 'SSH 身份验证失败。Antigravity 目前尚无法在 Windows 上响应密码或验证码提示：请先通过 ssh-agent 配置密钥登录后重试。',");
+        sa = sa.replace("return \"That SSH host isn't valid. Enter an alias from your SSH config or a host like user@host or user@host:2222.\";", USE_TW ? "return '該 SSH 主機無效。請輸入 SSH 設定檔中的別名，或如 user@host、user@host:2222 的位址。';" : "return '该 SSH 主机无效。请输入 SSH 配置文件中的别名，或如 user@host、user@host:2222 的地址。';");
+        sa = sa.replace("? \"The host's SSH key is unknown or has changed. Save it with ssh in a terminal. If it changed, ask the host's owner first: the connection may be intercepted.\"", USE_TW ? "? '此主機的 SSH 金鑰未知或已變更。請先在終端機中使用 ssh 儲存金鑰；若金鑰發生變更，請先向主機擁有者確認：連線可能遭到攔截。'" : "? '此主机的 SSH 密钥未知或已更改。请先在终端中使用 ssh 保存密钥；如果密钥已更改，请先向主机所有者确认：连接可能遭到拦截。'");
+        sa = sa.replace(": \"The host's SSH key has changed or isn't trusted. If it changed, ask the host's owner first: the connection may be intercepted.\";", USE_TW ? ": '此主機的 SSH 金鑰已變更或不受信任。若金鑰發生變更，請先向主機擁有者確認：連線可能遭到攔截。';" : ": '此主机的 SSH 密钥已更改或不受信任。如果密钥已更改，请先向主机所有者确认：连接可能遭到拦截。';");
+        sa = sa.replace("return `Couldn't connect to the SSH host. Check its name, your network and ssh config (e.g. a ProxyCommand), and that ssh to it works in a terminal${prompts === 'no' ? ' without a prompt' : ''}.`;", USE_TW ? "return `無法連線至 SSH 主機。請檢查主機名稱、網路連線與 SSH 設定（例如 ProxyCommand），並確認在終端機中可${prompts === 'no' ? '無須提示直接' : ''}透過 ssh 連線。`;" : "return `无法连接到 SSH 主机。请检查主机名、网络和 ssh 配置（如 ProxyCommand），并确认在终端中可${prompts === 'no' ? '无需提示直接' : ''}通过 ssh 连接。`;");
+        sa = sa.replace("return \"SSH can't use your SSH config file. Fix the problem ssh reports, or choose another config file.\";", USE_TW ? "return 'SSH 無法使用您的 SSH 設定檔。請修正 ssh 回報的問題，或選擇其他設定檔。';" : "return 'SSH 无法使用您的 SSH 配置文件。请修复 ssh 报告的问题，或选择其他配置文件。';");
+        sa = sa.replace("return 'SSH port forwarding failed. Make sure the server allows TCP forwarding (AllowTcpForwarding) for your account, then try again.';", USE_TW ? "return 'SSH 連接埠轉發失敗。請確認伺服器允許您的帳號使用 TCP 轉發 (AllowTcpForwarding) 後再試一次。';" : "return 'SSH 端口转发失败。请确保服务器允许您的账号使用 TCP 转发 (AllowTcpForwarding) 后重试。';");
+        sa = sa.replace("return `The SSH host isn't supported. ${exports.LINUX_HOST_NEEDED} Windows and macOS hosts aren't supported yet.`;", USE_TW ? "return `不支援此 SSH 主機。${exports.LINUX_HOST_NEEDED} 目前尚不支援 Windows 與 macOS 主機。`;" : "return `不支持此 SSH 主机。${exports.LINUX_HOST_NEEDED} 目前尚不支持 Windows 和 macOS 主机。`;");
+        sa = sa.replace("return 'Another host that shares your home directory runs the Antigravity server. Connect to that host, or connect again and choose Take Over.';", USE_TW ? "return '另一台共用您家目錄的主機正在執行 Antigravity 伺服器。請連線至該主機，或重新連線並選擇「接管」。';" : "return '另一台共享您主目录的主机正在运行 Antigravity 服务器。请连接到该主机，或重新连接并选择“接管”。';");
+        sa = sa.replace("return \"Couldn't install the Antigravity server on the SSH host. Make sure it has free disk space, and that it or this computer can download from the internet.\";", USE_TW ? "return '無法在 SSH 主機上安裝 Antigravity 伺服器。請確認主機有足夠的磁碟空間，且主機或此電腦可以從網際網路下載。';" : "return '无法在 SSH 主机上安装 Antigravity 服务器。请确保主机有足够的可用磁盘空间，且该主机或此电脑可以从互联网下载。';");
+        sa = sa.replace("return `The Antigravity server failed to start on the SSH host. See its log in ~/${types_1.REMOTE_INSTALL_ROOT}/data on that host.`;", USE_TW ? "return `Antigravity 伺服器在 SSH 主機上啟動失敗。請檢視該主機 ~/${types_1.REMOTE_INSTALL_ROOT}/data 中的日誌。`;" : "return `Antigravity 服务器在 SSH 主机上启动失败。请查看该主机 ~/${types_1.REMOTE_INSTALL_ROOT}/data 中的日志。`;");
+        sa = sa.replace("return 'The Antigravity server on the SSH host stopped. Reconnect to start it again.';", USE_TW ? "return 'SSH 主機上的 Antigravity 伺服器已停止。請重新連線以再次啟動。';" : "return 'SSH 主机上的 Antigravity 服务器已停止。请重新连接以再次启动。';");
+        sa = sa.replace("return 'The SSH connection closed. Check your network connection, then reconnect.';", USE_TW ? "return 'SSH 連線已關閉。請檢查您的網路連線，然後重新連線。';" : "return 'SSH 连接已关闭。请检查您的网络连接，然后重新连接。';");
+        sa = sa.replace("return 'The connection was cancelled.';", USE_TW ? "return '連線已取消。';" : "return '连接已取消。';");
+        sa = sa.replace("return \"Couldn't connect to the SSH host. Try ssh to it in a terminal, and see the Antigravity log for details.\";", USE_TW ? "return '無法連線至 SSH 主機。請嘗試在終端機中使用 ssh 連線，並檢視 Antigravity 日誌以取得詳細資訊。';" : "return '无法连接到 SSH 主机。请尝试在终端中使用 ssh 连接，并查看 Antigravity 日志以获取详细信息。';");
+        if (sa !== extracted['dist/remote/sshArgs.js']) replacements['dist/remote/sshArgs.js'] = sa;
+    }
+
+    if (extracted['dist/remote/sshErrorText.js']) {
+        let se = extracted['dist/remote/sshErrorText.js'];
+        se = se.replace("return `Error code: ${err.code}\\nLogs: ${logPath()}`;", USE_TW ? "return `錯誤代碼：${err.code}\\n日誌：${logPath()}`;" : "return `错误代码：${err.code}\\n日志：${logPath()}`;");
+        se = se.replace("return err.reportedByRemote ? `${label} reported: ${text}` : text;", USE_TW ? "return err.reportedByRemote ? `${label} 回報：${text}` : text;" : "return err.reportedByRemote ? `${label} 报告：${text}` : text;");
+        se = se.replace(": 'The connection was closed before it finished.';", USE_TW ? ": '連線在完成前已關閉。';" : ": '连接在完成前已关闭。';");
+        se = se.replace("return `Windows SSH hosts aren't supported yet. ${sshArgs_1.LINUX_HOST_NEEDED}`;", USE_TW ? "return `目前尚不支援 Windows SSH 主機。${sshArgs_1.LINUX_HOST_NEEDED}`;" : "return `目前尚不支持 Windows SSH 主机。${sshArgs_1.LINUX_HOST_NEEDED}`;");
+        se = se.replace("return pointsToLog ? `${text}\\nLogs: ${logPath()}` : text;", USE_TW ? "return pointsToLog ? `${text}\\n日誌：${logPath()}` : text;" : "return pointsToLog ? `${text}\\n日志：${logPath()}` : text;");
+        if (se !== extracted['dist/remote/sshErrorText.js']) replacements['dist/remote/sshErrorText.js'] = se;
+    }
+
+    if (extracted['dist/remote/sshConfigHosts.js']) {
+        let sch = extracted['dist/remote/sshConfigHosts.js'];
+        sch = sch.replace("const NOT_CONFIG = \"isn't an SSH config file\";", USE_TW ? "const NOT_CONFIG = '不是 SSH 設定檔';" : "const NOT_CONFIG = '不是 SSH 配置文件';");
+        sch = sch.replace("const CHOOSE_CONFIG = 'Choose a file of ssh settings, such as ~/.ssh/config.';", USE_TW ? "const CHOOSE_CONFIG = '請選擇一個 SSH 設定檔，例如 ~/.ssh/config。';" : "const CHOOSE_CONFIG = '请选择一个 SSH 配置文件，例如 ~/.ssh/config。';");
+        sch = sch.replace("const UNREADABLE = \"is saved in a way ssh can't read\";", USE_TW ? "const UNREADABLE = '儲存格式導致 ssh 無法讀取';" : "const UNREADABLE = '保存格式导致 ssh 无法读取';");
+        sch = sch.replace("const SAVE_AS_UTF8 = 'Save it as UTF-8 without a byte-order mark.';", USE_TW ? "const SAVE_AS_UTF8 = '請將其另存為無 BOM 的 UTF-8 格式。';" : "const SAVE_AS_UTF8 = '请将其另存为无 BOM 的 UTF-8 格式。';");
+        sch = sch.replace("const BINARY = notConfig(\"it's a binary file\");", USE_TW ? "const BINARY = notConfig('這是一個二進位檔案');" : "const BINARY = notConfig('这是一个二进制文件');");
+        sch = sch.replace("const KEY = notConfig('it holds a key or certificate');", USE_TW ? "const KEY = notConfig('它包含金鑰或憑證');" : "const KEY = notConfig('它包含密钥或证书');");
+        sch = sch.replace("const PUBLIC_KEYS = notConfig('it holds SSH public keys, like a .pub or authorized_keys file');", USE_TW ? "const PUBLIC_KEYS = notConfig('它包含 SSH 公鑰（例如 .pub 或 authorized_keys 檔案）');" : "const PUBLIC_KEYS = notConfig('它包含 SSH 公钥（例如 .pub 或 authorized_keys 文件）');");
+        sch = sch.replace("const HOST_KEYS = notConfig('it lists SSH host keys, like known_hosts');", USE_TW ? "const HOST_KEYS = notConfig('它列出了 SSH 主機金鑰（例如 known_hosts）');" : "const HOST_KEYS = notConfig('它列出了 SSH 主机密钥（例如 known_hosts）');");
+        sch = sch.replace("why: 'it starts with a byte-order mark',", USE_TW ? "why: '檔案開頭包含位元組順序記號 (BOM)'," : "why: '文件开头包含字节顺序标记 (BOM)',");
+        sch = sch.replace("why: \"it's saved as UTF-16\",", USE_TW ? "why: '檔案以 UTF-16 編碼儲存'," : "why: '文件以 UTF-16 编码保存',");
+        sch = sch.replace("throw invalid(`${shown} isn't a file.`);", USE_TW ? "throw invalid(`${shown} 不是檔案。`);" : "throw invalid(`${shown} 不是文件。`);");
+        sch = sch.replace("throw invalid(`${shown} can be changed by others: it must be yours or root's, and not group- or world-writable.`);", USE_TW ? "throw invalid(`${shown} 可被其他使用者修改：該檔案必須屬於您或 root，且不可設為群組或所有人可寫入。`);" : "throw invalid(`${shown} 可被其他用户修改：该文件必须属于您或 root，且不能设为组或全局可写。`);");
+        if (sch !== extracted['dist/remote/sshConfigHosts.js']) replacements['dist/remote/sshConfigHosts.js'] = sch;
     }
 
     if (extracted['dist/cablev2.js']) {
