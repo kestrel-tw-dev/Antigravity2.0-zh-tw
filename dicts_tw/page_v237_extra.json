@@ -1205,5 +1205,6 @@
   "Extended context window": "擴展上下文視窗",
   "Preview model": "預覽版模型",
   "Experimental model": "實驗性模型",
-  "Deprecated model": "已淘汰模型"
+  "Deprecated model": "已淘汰模型",
+  "The Orchestrator's own planner": "編排器內建規劃器"
 }
