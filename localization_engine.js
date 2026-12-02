@@ -403,6 +403,124 @@ function getOptionValue(name, defaultValue) {
 
 const BRAND_TITLE_MODE = BRAND_TITLE_ALIASES[String(getOptionValue('--brand-title', 'english')).toLowerCase()] || 'english';
 
+const VALID_CLI_BOOLEAN_FLAGS = new Set([
+    '--tw',
+    '--cn',
+    '--sc',
+    '--auto',
+    '--if-needed',
+    '--quiet',
+    '--launch',
+    '--check',
+    '--install-guard',
+    '--uninstall-guard',
+    '--no-guard',
+    '--takeover-post-update',
+    '--check-patch-needed',
+    '--huifu',
+    '--restore',
+    '--no-kill',
+    '--no-wait',
+    '--help',
+    '-h'
+]);
+
+function validateCliArgs(args) {
+    const list = Array.isArray(args) ? args : [];
+    for (let i = 0; i < list.length; i++) {
+        const raw = String(list[i]);
+        const lower = raw.toLowerCase();
+        if (lower === '--help' || lower === '-h') {
+            return { ok: true, help: true };
+        }
+        if (VALID_CLI_BOOLEAN_FLAGS.has(lower)) {
+            continue;
+        }
+        if (lower === '--install-dir' || lower.startsWith('--install-dir=')) {
+            let val = '';
+            if (lower.startsWith('--install-dir=')) {
+                val = raw.slice('--install-dir='.length);
+            } else {
+                if (i + 1 >= list.length || String(list[i + 1]).startsWith('-')) {
+                    return { ok: false, unknownArg: raw, error: msg(`參數 ${raw} 缺少有效的目錄路徑。`, `参数 ${raw} 缺少有效的目录路径。`) };
+                }
+                val = String(list[++i]);
+            }
+            if (!val.trim()) {
+                return { ok: false, unknownArg: raw, error: msg(`參數 ${raw} 的路徑不可為空。`, `参数 ${raw} 的路径不能为空。`) };
+            }
+            continue;
+        }
+        if (lower === '--lang' || lower.startsWith('--lang=')) {
+            let val = '';
+            if (lower.startsWith('--lang=')) {
+                val = raw.slice('--lang='.length);
+            } else {
+                if (i + 1 >= list.length || String(list[i + 1]).startsWith('-')) {
+                    return { ok: false, unknownArg: raw, error: msg(`參數 ${raw} 缺少語系值 (auto/tw/cn)。`, `参数 ${raw} 缺少语系值 (auto/tw/cn)。`) };
+                }
+                val = String(list[++i]);
+            }
+            const vLower = val.trim().toLowerCase();
+            if (vLower !== 'auto' && !classifyLocaleTag(vLower)) {
+                return { ok: false, unknownArg: `${raw}=${val}`, error: msg(`不支援的語系值: ${val} (請使用 auto / tw / cn)`, `不支持的语系值: ${val} (请使用 auto / tw / cn)`) };
+            }
+            continue;
+        }
+        if (lower === '--brand-title' || lower.startsWith('--brand-title=')) {
+            let val = '';
+            if (lower.startsWith('--brand-title=')) {
+                val = raw.slice('--brand-title='.length);
+            } else {
+                if (i + 1 >= list.length || String(list[i + 1]).startsWith('-')) {
+                    return { ok: false, unknownArg: raw, error: msg(`參數 ${raw} 缺少標題模式 (english/translated/hidden)。`, `参数 ${raw} 缺少标题模式 (english/translated/hidden)。`) };
+                }
+                val = String(list[++i]);
+            }
+            const vLower = val.trim().toLowerCase();
+            if (!Object.prototype.hasOwnProperty.call(BRAND_TITLE_ALIASES, vLower)) {
+                return { ok: false, unknownArg: `${raw}=${val}`, error: msg(`不支援的 --brand-title 值: ${val} (請使用 english / translated / hidden)`, `不支持的 --brand-title 值: ${val} (请使用 english / translated / hidden)`) };
+            }
+            continue;
+        }
+        return {
+            ok: false,
+            unknownArg: raw,
+            error: msg(`不支援的命令列參數: ${raw}`, `不支持的命令行参数: ${raw}`)
+        };
+    }
+    return { ok: true, help: false };
+}
+
+function printCliUsage() {
+    console.log(msg(
+        `用法: node localization_engine.js [選項]
+  --tw / --cn                強制使用繁體中文 / 簡體中文
+  --lang <auto|tw|cn>        指定語系模式
+  --install-dir <path>       手動指定 Antigravity 安裝目錄或 resources 目錄
+  --check                    檢查目前中文化與自動偵測守衛狀態
+  --restore                  還原為官方英文原版並移除守衛
+  --no-kill                  不自動關閉正在執行的 Antigravity 進程
+  --no-guard                 本次不安裝/不移除背景自動偵測守衛
+  --install-guard            僅安裝/更新背景自動偵測守衛鏡像
+  --uninstall-guard          僅移除背景自動偵測守衛
+  --brand-title <mode>       視窗標題模式: english | translated | hidden
+  --help, -h                 顯示此說明`,
+        `用法: node localization_engine.js [选项]
+  --tw / --cn                强制使用繁体中文 / 简体中文
+  --lang <auto|tw|cn>        指定语系模式
+  --install-dir <path>       手动指定 Antigravity 安装目录或 resources 目录
+  --check                    检查当前汉化与自动检测守卫状态
+  --restore                  还原为官方英文原版并移除守卫
+  --no-kill                  不自动关闭正在运行的 Antigravity 进程
+  --no-guard                 本次不安装/不移除后台自动检测守卫
+  --install-guard            仅安装/更新后台自动检测守卫镜像
+  --uninstall-guard          仅移除后台自动检测守卫
+  --brand-title <mode>       窗口标题模式: english | translated | hidden
+  --help, -h                 显示此帮助`
+    ));
+}
+
 if (USE_TW) {
     const logTranslations = {
         "====== 正在安装 Antigravity 中文汉化 ======": "====== 正在安裝 Antigravity 繁體中文漢化 ======",
@@ -5960,17 +6078,35 @@ function main() {
     let noKill = false;
 
     const args = process.argv.slice(2);
+    const cliCheck = validateCliArgs(args);
+    if (cliCheck.help) {
+        printCliUsage();
+        process.exit(0);
+    }
+    if (!cliCheck.ok) {
+        console.error(`[錯誤] ${cliCheck.error}`);
+        console.error(msg(
+            '為避免誤操作正在執行的 Antigravity，已立即中止。請加上 --help 查看支援的參數。',
+            '为避免误操作正在运行的 Antigravity，已立即中止。请加上 --help 查看支持的参数。'
+        ));
+        printCliUsage();
+        process.exit(1);
+    }
+
     for (let i = 0; i < args.length; i++) {
-        if (args[i] === '--huifu' || args[i] === '--restore') {
+        const lower = args[i].toLowerCase();
+        if (lower === '--huifu' || lower === '--restore') {
             huifu = true;
-        } else if (args[i] === '--install-dir') {
+        } else if (lower === '--install-dir') {
             manualDir = args[i + 1] || "";
             i++;
-        } else if (args[i] === '--no-kill') {
+        } else if (lower.startsWith('--install-dir=')) {
+            manualDir = args[i].slice('--install-dir='.length);
+        } else if (lower === '--no-kill') {
             noKill = true;
-        } else if (args[i] === '--brand-title') {
+        } else if (lower === '--brand-title') {
             i++;
-        } else if (args[i] === '--lang') {
+        } else if (lower === '--lang') {
             i++;
         }
     }
@@ -6185,6 +6321,7 @@ module.exports = {
     buildUpdateWatchdogVbs,
     buildGuardVbs,
     buildGuardTaskXml,
+    validateCliArgs,
     SIGNATURE_START,
     UPDATER_HOOK_START,
     UPDATER_HOOK_VERSION_MARKER,
