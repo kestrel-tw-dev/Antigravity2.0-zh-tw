@@ -357,6 +357,7 @@ const IS_AUTO_MODE = process.argv.includes('--auto');
 const IS_IF_NEEDED = process.argv.includes('--if-needed');
 const IS_QUIET = process.argv.includes('--quiet');
 const IS_LAUNCH = process.argv.includes('--launch');
+const IS_NO_LAUNCH = process.argv.includes('--no-launch');
 const IS_CHECK_ONLY = process.argv.includes('--check');
 const IS_INSTALL_GUARD = process.argv.includes('--install-guard');
 const IS_UNINSTALL_GUARD = process.argv.includes('--uninstall-guard');
@@ -370,6 +371,7 @@ const UPDATER_HOOK_END = "/* --- ANTIGRAVITY UPDATE AUTO-DETECT HOOK END --- */"
 const GUARD_DIR_NAME = "antigravity-localization";
 const GUARD_TASK_NAME = "Antigravity_AutoGuard";
 const LEGACY_GUARD_TASK_NAME = "Antigravity_TW_AutoGuard";
+const UNINSTALL_REG_KEY = "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\AntigravityLocalization";
 
 function getGuardDir() {
     const localAppData = process.env.LOCALAPPDATA || path.join(os.homedir(), 'AppData', 'Local');
@@ -411,6 +413,7 @@ const VALID_CLI_BOOLEAN_FLAGS = new Set([
     '--if-needed',
     '--quiet',
     '--launch',
+    '--no-launch',
     '--check',
     '--install-guard',
     '--uninstall-guard',
@@ -500,6 +503,7 @@ function printCliUsage() {
   --install-dir <path>       手動指定 Antigravity 安裝目錄或 resources 目錄
   --check                    檢查目前中文化與自動偵測守衛狀態
   --restore                  還原為官方英文原版並移除守衛
+  --no-launch                執行完成後不自動啟動 Antigravity
   --no-kill                  不自動關閉正在執行的 Antigravity 進程
   --no-guard                 本次不安裝/不移除背景自動偵測守衛
   --install-guard            僅安裝/更新背景自動偵測守衛鏡像
@@ -512,6 +516,7 @@ function printCliUsage() {
   --install-dir <path>       手动指定 Antigravity 安装目录或 resources 目录
   --check                    检查当前汉化与自动检测守卫状态
   --restore                  还原为官方英文原版并移除守卫
+  --no-launch                执行完成后不自动启动 Antigravity
   --no-kill                  不自动关闭正在运行的 Antigravity 进程
   --no-guard                 本次不安装/不移除后台自动检测守卫
   --install-guard            仅安装/更新后台自动检测守卫镜像
@@ -4765,23 +4770,82 @@ function restore20(resourcesDir) {
         return true;
     }
 
-    if (!fs.existsSync(bakPath)) {
-        console.log(msg("[!] 未找到備份檔案 app.asar.bak，可能尚未安裝過漢化或備份被刪除。", "[!] 未找到备份文件 app.asar.bak，可能尚未安装过汉化或备份被删除。"));
-        return false;
+    let canUseBak = false;
+    if (fs.existsSync(bakPath)) {
+        const bakStatus = inspectAsarStatus(bakPath);
+        if (!bakStatus.valid) {
+            console.warn(msg("[警告] app.asar.bak 已損毀，將改以手術式清理移除中文化注入。", "[警告] app.asar.bak 已损坏，将改以手术式清理移除汉化注入。"));
+            try { fs.unlinkSync(bakPath); } catch (_) {}
+        } else if (asarStatus.valid && bakStatus.version !== asarStatus.version) {
+            console.warn(msg(
+                `[警告] 備份版本 (${bakStatus.version}) 與目前版本 (${asarStatus.version}) 不符，已清除過期備份並改以手術式清理。`,
+                `[警告] 备份版本 (${bakStatus.version}) 与当前版本 (${asarStatus.version}) 不符，已清除过期备份并改以手术式清理。`
+            ));
+            try { fs.unlinkSync(bakPath); } catch (_) {}
+        } else {
+            canUseBak = true;
+        }
     }
 
-    const bakStatus = inspectAsarStatus(bakPath);
-    if (!bakStatus.valid) {
-        console.error(msg("[錯誤] app.asar.bak 已損毀，已拒絕還原以避免覆蓋正常程式！", "[错误] app.asar.bak 已损坏，已拒绝还原以避免覆盖正常程序！"));
-        return false;
-    }
-    if (asarStatus.valid && bakStatus.version !== asarStatus.version) {
-        console.error(msg(
-            `[錯誤] 備份版本 (${bakStatus.version}) 與目前版本 (${asarStatus.version}) 不符，已拒絕降級覆寫並清除過期備份！`,
-            `[错误] 备份版本 (${bakStatus.version}) 与当前版本 (${asarStatus.version}) 不符，已拒绝降级覆盖并清除过期备份！`
+    if (!canUseBak) {
+        if (!asarStatus.valid) {
+            console.log(msg("[!] 未找到有效備份 app.asar.bak 且 app.asar 異常，略過 ASAR 還原。", "[!] 未找到有效备份 app.asar.bak 且 app.asar 异常，跳过 ASAR 还原。"));
+            return false;
+        }
+        if (!asarStatus.isLocalized && !asarStatus.hasUpdaterHook) {
+            return true;
+        }
+        console.log(msg(
+            "[還原] 未找到同版本官方備份 (app.asar.bak)，改以手術式清理移除中文化注入與自動更新 Hook...",
+            "[还原] 未找到同版本官方备份 (app.asar.bak)，改以手术式清理移除汉化注入与自动更新 Hook..."
         ));
-        try { fs.unlinkSync(bakPath); } catch (_) {}
-        return false;
+        try {
+            const targetCleanFiles = ['dist/preload.js', 'dist/updater.js', 'dist/menu.js', 'dist/tray.js'];
+            const extracted = readFilesFromAsar(asarPath, targetCleanFiles);
+            const replacements = {};
+            if (typeof extracted['dist/preload.js'] === 'string') {
+                const c = cleanJsContent(extracted['dist/preload.js']);
+                if (c !== extracted['dist/preload.js']) replacements['dist/preload.js'] = c;
+            }
+            if (typeof extracted['dist/updater.js'] === 'string') {
+                const c = cleanUpdaterJsContent(extracted['dist/updater.js']);
+                if (c !== extracted['dist/updater.js']) replacements['dist/updater.js'] = c;
+            }
+            if (typeof extracted['dist/menu.js'] === 'string') {
+                const c = cleanMenuJsContent(extracted['dist/menu.js']);
+                if (c !== extracted['dist/menu.js']) replacements['dist/menu.js'] = c;
+            }
+            if (typeof extracted['dist/tray.js'] === 'string') {
+                const c = cleanTrayJsContent(extracted['dist/tray.js']);
+                if (c !== extracted['dist/tray.js']) replacements['dist/tray.js'] = c;
+            }
+            if (Object.keys(replacements).length > 0) {
+                const tempAsarPath = asarPath + '.restore.tmp.' + process.pid;
+                try {
+                    surgicalPatchAsar(asarPath, tempAsarPath, replacements);
+                    try {
+                        fs.renameSync(tempAsarPath, asarPath);
+                    } catch (renameErr) {
+                        const isLockErr = renameErr && (renameErr.code === 'EPERM' || renameErr.code === 'EBUSY' || renameErr.code === 'EACCES');
+                        if (!isLockErr || IS_AUTO_MODE) throw renameErr;
+                        fs.copyFileSync(tempAsarPath, asarPath);
+                        try { fs.unlinkSync(tempAsarPath); } catch (_) {}
+                    }
+                } catch (patchErr) {
+                    if (fs.existsSync(tempAsarPath)) {
+                        try { fs.unlinkSync(tempAsarPath); } catch (_) {}
+                    }
+                    throw patchErr;
+                }
+            }
+            cleanElectronCache();
+            resignAppOnMac(resourcesDir);
+            console.log(msg("[√] 已透過手術式清理移除中文化注入，恢復為官方乾淨狀態！", "[√] 已通过手术式清理移除汉化注入，恢复为官方干净状态！"));
+            return true;
+        } catch (e) {
+            console.error(msg(`[錯誤] 手術式清理失敗: ${e.message}`, `[错误] 手术式清理失败: ${e.message}`));
+            return false;
+        }
     }
 
     console.log(msg("[還原] 正在用官方備份檔案恢復...", "[还原] 正在用官方备份文件恢复..."));
@@ -5836,6 +5900,83 @@ function isGuardTaskRegistered() {
     }
 }
 
+function escapeRegString(str) {
+    return String(str).replace(/\\/g, '\\\\').replace(/"/g, '\\"');
+}
+
+function isWindowsUninstallerRegistered() {
+    if (process.platform !== 'win32') return false;
+    try {
+        child_process.execSync(`reg query "${UNINSTALL_REG_KEY}" /v DisplayName`, {
+            stdio: 'ignore',
+            windowsHide: true
+        });
+        return true;
+    } catch (_) {
+        return false;
+    }
+}
+
+function registerWindowsUninstaller(installDir, guardDir) {
+    if (process.platform !== 'win32') return true;
+    const regFilePath = path.join(os.tmpdir(), `ag_reg_uninstall_${process.pid}.reg`);
+    try {
+        const asarPath = path.join(installDir, 'resources', 'app.asar');
+        const st = inspectAsarStatus(asarPath);
+        const displayVersion = (st && st.version) ? st.version : '2.37.0';
+        const displayName = msg('Antigravity 2.0 繁體中文化套件', 'Antigravity 2.0 简体中文化套件');
+        const exePath = path.join(installDir, 'Antigravity.exe');
+        const restoreBat = path.join(guardDir, 'Restore.bat');
+        const uninstallCmd = `cmd.exe /d /c "\\"${restoreBat}\\" --no-wait"`;
+        const quietUninstallCmd = `cmd.exe /d /c "\\"${restoreBat}\\" --no-wait --quiet"`;
+
+        const regLines = [
+            'Windows Registry Editor Version 5.00',
+            '',
+            `[${UNINSTALL_REG_KEY.replace(/^HKCU\\/, 'HKEY_CURRENT_USER\\')}]`,
+            `"DisplayName"="${escapeRegString(displayName)}"`,
+            `"DisplayVersion"="${escapeRegString(displayVersion)}"`,
+            `"Publisher"="Antigravity Localization (kestrel-tw-dev)"`,
+            `"DisplayIcon"="${escapeRegString(exePath)},0"`,
+            `"InstallLocation"="${escapeRegString(guardDir)}"`,
+            `"UninstallString"="${escapeRegString(uninstallCmd)}"`,
+            `"QuietUninstallString"="${escapeRegString(quietUninstallCmd)}"`,
+            `"URLInfoAbout"="https://github.com/kestrel-tw-dev/Antigravity2.0-zh-tw"`,
+            `"NoModify"=dword:00000001`,
+            `"NoRepair"=dword:00000001`,
+            ''
+        ].join('\r\n');
+
+        const regBuf = Buffer.concat([Buffer.from([0xFF, 0xFE]), Buffer.from(regLines, 'utf16le')]);
+        fs.writeFileSync(regFilePath, regBuf);
+        child_process.execSync(`reg import "${regFilePath}"`, {
+            stdio: 'ignore',
+            windowsHide: true
+        });
+        return true;
+    } catch (e) {
+        console.warn(msg(`[守衛警告] 註冊 Windows 解除安裝項目失敗: ${e.message}`, `[守衛警告] 注册 Windows 卸载项目失败: ${e.message}`));
+        return false;
+    } finally {
+        try { if (fs.existsSync(regFilePath)) fs.unlinkSync(regFilePath); } catch (_) {}
+    }
+}
+
+function unregisterWindowsUninstaller() {
+    if (process.platform !== 'win32') return true;
+    const existed = isWindowsUninstallerRegistered();
+    try {
+        child_process.execSync(`reg delete "${UNINSTALL_REG_KEY}" /f`, {
+            stdio: 'ignore',
+            windowsHide: true
+        });
+        if (existed) {
+            console.log(msg('[守衛] 已移除 Windows 應用程式清單解除安裝項目。', '[守衛] 已移除 Windows 应用列表卸载项目。'));
+        }
+    } catch (_) {}
+    return true;
+}
+
 function installAutoGuard(installDir) {
     if (process.platform !== 'win32') return true;
     const guardDir = getGuardDir();
@@ -5920,6 +6061,7 @@ function installAutoGuard(installDir) {
             try { if (fs.existsSync(xmlPath)) fs.unlinkSync(xmlPath); } catch (_) {}
         }
 
+        registerWindowsUninstaller(installDir, guardDir);
         console.log(msg(`[守衛] 已建立獨立安全鏡像與更新看門狗: ${guardDir}`, `[守卫] 已建立独立安全镜像与更新看门狗: ${guardDir}`));
         if (taskOk) {
             console.log(msg(
@@ -5936,23 +6078,44 @@ function installAutoGuard(installDir) {
 
 function uninstallAutoGuard() {
     if (process.platform !== 'win32') return true;
+    try {
+        child_process.execSync(
+            'powershell -NoProfile -Command "Get-CimInstance Win32_Process | Where-Object { ($_.Name -eq \'wscript.exe\' -or $_.Name -eq \'cscript.exe\') -and $_.CommandLine -like \'*antigravity-localization*\' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }"',
+            { stdio: 'ignore', windowsHide: true }
+        );
+    } catch (_) {}
+
     for (const taskName of [GUARD_TASK_NAME, LEGACY_GUARD_TASK_NAME]) {
         try {
             child_process.execSync(`schtasks /Delete /TN "${taskName}" /F`, {
                 stdio: 'ignore',
                 windowsHide: true
             });
-            console.log(msg(`[守衛] 已移除背景自動偵測排程: ${taskName}`, `[守卫] 已移除后台自动检测计划任务: ${taskName}`));
+            console.log(msg(`[守衛] 已移除背景自動偵測排程: ${taskName}`, `[守衛] 已移除后台自动检测计划任务: ${taskName}`));
         } catch (_) {}
     }
+
+    unregisterWindowsUninstaller();
 
     const guardDir = getGuardDir();
     if (fs.existsSync(guardDir)) {
         try {
             fs.rmSync(guardDir, { recursive: true, force: true });
-            console.log(msg(`[守衛] 已清理自動偵測鏡像目錄: ${guardDir}`, `[守卫] 已清理自动检测镜像目录: ${guardDir}`));
-        } catch (e) {
-            console.warn(msg(`[守衛警告] 清理鏡像目錄失敗: ${e.message}`, `[守卫警告] 清理镜像目录失败: ${e.message}`));
+        } catch (_) {}
+        if (!fs.existsSync(guardDir)) {
+            console.log(msg(`[守衛] 已清理自動偵測鏡像目錄: ${guardDir}`, `[守衛] 已清理自动检测镜像目录: ${guardDir}`));
+        } else {
+            try {
+                const cleanupChild = child_process.spawn(
+                    'cmd.exe',
+                    ['/d', '/c', `ping -n 3 127.0.0.1>nul & rmdir /s /q "${guardDir}" 2>nul`],
+                    { detached: true, stdio: 'ignore', windowsHide: true }
+                );
+                cleanupChild.unref();
+                console.log(msg(`[守衛] 已排程於結束後清理鏡像目錄: ${guardDir}`, `[守衛] 已排程于结束后清理镜像目录: ${guardDir}`));
+            } catch (e) {
+                console.warn(msg(`[守衛警告] 清理鏡像目錄失敗: ${e.message}`, `[守衛警告] 清理镜像目录失败: ${e.message}`));
+            }
         }
     }
     return true;
@@ -6176,8 +6339,10 @@ function main() {
             : (st.hasLatestUpdaterHook ? msg('已注入 (V2 搶跑接管就緒)', '已注入 (V2 抢跑接管就绪)') : msg('已注入 (舊版 V1，閒置時將自動升級)', '已注入 (旧版 V1，空闲时将自动升级)'));
         console.log(msg(`- 更新即時偵測 Hook: ${hookLabel}`, `- 更新即时检测 Hook: ${hookLabel}`));
         if (process.platform === 'win32') {
+            const uninstReady = isWindowsUninstallerRegistered();
             console.log(msg(`- 獨立看門狗鏡像: ${watchdogReady ? `就緒 (${guardDir})` : '未就緒'}`, `- 独立看门狗镜像: ${watchdogReady ? `就绪 (${guardDir})` : '未就绪'}`));
             console.log(msg(`- 背景排程守衛 (${GUARD_TASK_NAME}): ${taskReady ? '已啟用' : '未啟用'}`, `- 后台计划任务守卫 (${GUARD_TASK_NAME}): ${taskReady ? '已启用' : '未启用'}`));
+            console.log(msg(`- Windows 解除安裝項目: ${uninstReady ? '已註冊 (設定 → 已安裝的應用程式)' : '未註冊'}`, `- Windows 卸载项目: ${uninstReady ? '已注册 (设置 → 已安装的应用)' : '未注册'}`));
         }
         console.log(msg(`- 當前進程狀態: Antigravity=${procSt.appRunning ? '運行中' : '未運行'}, 更新安裝器=${procSt.updaterRunning ? '運行中' : '未運行'}`,
                         `- 当前进程状态: Antigravity=${procSt.appRunning ? '运行中' : '未运行'}, 更新安装器=${procSt.updaterRunning ? '运行中' : '未运行'}`));
@@ -6236,11 +6401,11 @@ function main() {
         } else {
             success = restore10(installDir);
         }
-        if (success) {
+        if (!IS_AUTO_MODE && !IS_NO_GUARD && process.platform === 'win32') {
             restoreProxyIfNeeded(installDir);
-            if (!IS_AUTO_MODE && !IS_NO_GUARD && process.platform === 'win32') {
-                uninstallAutoGuard();
-            }
+            uninstallAutoGuard();
+        } else if (success) {
+            restoreProxyIfNeeded(installDir);
         }
     } else {
         console.log(msg(`====== 正在安裝 Antigravity ${langDisplay}漢化 ======`, `====== 正在安装 Antigravity ${langDisplay}汉化 ======`));
@@ -6257,7 +6422,7 @@ function main() {
         }
     }
 
-    const shouldLaunch = IS_LAUNCH || (!IS_AUTO_MODE && !IS_TAKEOVER_POST_UPDATE && closedRunningApp);
+    const shouldLaunch = !IS_NO_LAUNCH && (IS_LAUNCH || (!IS_AUTO_MODE && !IS_TAKEOVER_POST_UPDATE && closedRunningApp));
     let launchedGui = false;
     if (success && shouldLaunch && (process.platform === 'win32' || process.platform === 'darwin')) {
         const afterStatus = getRunningStatus(installDir);
@@ -6322,6 +6487,9 @@ module.exports = {
     buildGuardVbs,
     buildGuardTaskXml,
     validateCliArgs,
+    registerWindowsUninstaller,
+    unregisterWindowsUninstaller,
+    isWindowsUninstallerRegistered,
     SIGNATURE_START,
     UPDATER_HOOK_START,
     UPDATER_HOOK_VERSION_MARKER,
