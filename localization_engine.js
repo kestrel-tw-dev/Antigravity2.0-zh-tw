@@ -328,8 +328,9 @@ function resolveLanguageConfig() {
         resolvedLang = info.lang;
     }
 
-    const hasCn = fs.existsSync(path.join(__dirname, 'dicts'));
-    const hasTw = fs.existsSync(path.join(__dirname, 'dicts_tw'));
+    const hasUnified = fs.existsSync(path.join(__dirname, 'dict.json'));
+    const hasCn = hasUnified || fs.existsSync(path.join(__dirname, 'dicts'));
+    const hasTw = hasUnified || fs.existsSync(path.join(__dirname, 'dicts_tw'));
     if (resolvedLang === 'cn' && !hasCn && hasTw) {
         resolvedLang = 'tw';
     } else if (resolvedLang === 'tw' && !hasTw && hasCn) {
@@ -526,98 +527,6 @@ function printCliUsage() {
     ));
 }
 
-if (USE_TW) {
-    const logTranslations = {
-        "====== 正在安装 Antigravity 中文汉化 ======": "====== 正在安裝 Antigravity 繁體中文漢化 ======",
-        "====== 正在卸载中文汉化，恢复官方原版 ======": "====== 正在卸載中文漢化，恢復官方原版 ======",
-        "====== 检测到 Antigravity 1.0 架构，正在使用 HTML 注入引擎 ======": "====== 偵測到 Antigravity 1.0 架構，正在使用 HTML 注入引擎 ======",
-        "====== 正在恢复 Antigravity 1.0 官方原版 ======": "====== 正在恢復 Antigravity 1.0 官方原版 ======",
-        "[1] 检测到 Antigravity 客户端正在运行，正在关闭以解除文件锁...": "[1] 偵測到 Antigravity 用戶端正在執行，正在關閉以解除檔案鎖...",
-        "[1] 正在关闭 Antigravity 运行进程以解除文件锁...": "[1] 正在關閉 Antigravity 執行進程以解除檔案鎖...",
-        "[备份] 正在创建官方原始包备份: app.asar.bak ...": "[備份] 正在建立官方原始包備份: app.asar.bak ...",
-        "[备份] 备份成功！": "[備份] 備份成功！",
-        "[备份] 已创建旧版 HTML 备份: ": "[備份] 已建立舊版 HTML 備份: ",
-        "[解包] 正在使用 npx 提取 app.asar...": "[解包] 正在提取 app.asar (純 JS ASAR 引擎)...",
-        "[解包] 正在提取 app.asar (純 JS ASAR 引擎)...": "[解包] 正在提取 app.asar (純 JS ASAR 引擎)...",
-        "[解包] 正在提取 app.asar...": "[解包] 正在提取 app.asar (純 JS ASAR 引擎)...",
-        "[修改] 正在向 preload.js 注入汉化代码...": "[修改] 正在向 preload.js 注入漢化程式碼...",
-        "[修改] 注入成功！": "[修改] 注入成功！",
-        "[修改] 正在向 menu.js 注入菜单汉化代码...": "[修改] 正在向 menu.js 注入選單漢化程式碼...",
-        "[修改] 菜单汉化注入成功！": "[修改] 選單漢化注入成功！",
-        "[修改] 正在向 tray.js 注入任务栏菜单汉化...": "[修改] 正在向 tray.js 注入系統匣選單漢化...",
-        "[修改] 任务栏菜单汉化注入成功！": "[修改] 系統匣選單漢化注入成功！",
-        "[修改] 正在向 loadingOverlay.js 注入加载页汉化...": "[修改] 正在向 loadingOverlay.js 注入載入頁漢化...",
-        "[修改] 加载页汉化注入成功！": "[修改] 載入頁漢化注入成功！",
-        "[修改] 正在向 updater.js 注入更新弹窗汉化...": "[修改] 正在向 updater.js 注入更新彈出視窗漢化...",
-        "[修改] 更新弹窗汉化注入成功！": "[修改] 更新彈出視窗漢化注入成功！",
-        "[打包] 正在将修改后的内容打包回 app.asar (純 JS ASAR 引擎)...": "[打包] 正在將修改後的內容打包回 app.asar (純 JS ASAR 引擎)...",
-        "[打包] 正在将修改后的内容打包回 app.asar...": "[打包] 正在將修改後的內容打包回 app.asar (純 JS ASAR 引擎)...",
-        "[√] Antigravity 2.0 汉化部署完成！": "[√] Antigravity 2.0 繁體中文化套用完成！",
-        "[√] Antigravity 1.0 汉化部署完成！": "[√] Antigravity 1.0 繁體中文化套用完成！",
-        "[!] 未找到备份文件 app.asar.bak，可能尚未安装过汉化或备份被删除。": "[!] 未找到備份檔案 app.asar.bak，可能尚未安裝過繁中化或備份已被刪除。",
-        "[还原] 正在用官方备份文件恢复...": "[還原] 正在使用官方備份檔案還原...",
-        "[还原] 已重置当前 app.asar 为官方原始备份包，以进行全新注入...": "[還原] 已重設目前 app.asar 為官方原始備份包，以進行全新注入...",
-        "[权限] 检测到当前用户对 macOS 应用目录缺少写入权限，正在尝试请求管理员权限 (sudo) 重新运行...": "[權限] 偵測到目前使用者對 macOS 應用程式目錄缺少寫入權限，正在嘗試請求管理員權限 (sudo) 重新執行...",
-        "[提示] 当前 app.asar 被锁定（可能是客户端正在运行），将使用当前包进行增量注入。": "[提示] 目前 app.asar 被鎖定（可能是應用程式正在執行），將使用目前包進行增量注入。",
-        "[还原] 已恢复 HTML: ": "[還原] 已還原 HTML: ",
-        "[还原] 已删除汉化脚本": "[還原] 已刪除中文化腳本",
-        "[√] 官方 app.asar 已成功恢复！": "[√] 官方 app.asar 已成功還原！",
-        "[√] 校验值已同步，1.0 软件恢复至原始状态。": "[√] 校驗值已同步，1.0 軟體已還原至原始狀態。",
-        "[错误] 手动指定的路径不存在:": "[錯誤] 手動指定的路徑不存在:",
-        "[错误] 未在资源目录中找到 app.asar:": "[錯誤] 未在資源目錄中找到 app.asar:",
-        "[错误] 解压后未能在指定路径找到 preload.js:": "[錯誤] 解壓後未能在指定路徑找到 preload.js:",
-        "[错误] 无法定位有效的资源(resources)目录:": "[錯誤] 無法定位有效的資源(resources)目錄:",
-        "[错误] 无法定位有效的资源(resources)目录: ": "[錯誤] 無法定位有效的資源(resources)目錄: ",
-        "[错误] 解包失败，可能是由于系统未安装 Node.js/npm 或者网络限制。": "[錯誤] 解包失敗，可能是由於檔案損毀或無存取權限。",
-        "[错误] 解包失败: ": "[錯誤] 解包失敗: ",
-        "[错误] 打包失败。": "[錯誤] 打包失敗。",
-        "[错误] 打包失败: ": "[錯誤] 打包失敗: ",
-        "[警告] 未能在 menu.js 中找到设定的插入点。": "[警告] 未能在 menu.js 中找到設定的插入點。",
-        "[缓存] 已自动清理 ": "[快取] 已自動清理 ",
-        " 个应用缓存目录，避免新旧版本字节码冲突。": " 個應用程式快取目錄，避免新舊版本字節碼衝突。",
-        "[签名] 检测到 macOS 平台，正在对应用包进行本地 ad-hoc 深度重签名: ": "[簽名] 偵測到 macOS 平台，正在對應用程式包進行本機 ad-hoc 深度重新簽名: ",
-        "[签名] 重新签名成功！": "[簽名] 重新簽名成功！",
-        "[警告] 重新签名失败。可能会导致应用无法打开。": "[警告] 重新簽名失敗。可能會導致應用程式無法開啟。",
-        "[警告] 未能从路径 ": "[警告] 未能從路徑 ",
-        " 识别到有效的 .app 路径，跳过重新签名。": " 識別到有效的 .app 路徑，跳過重新簽名。",
-        "[探测] 成功自动识别到 Antigravity 安装目录: ": "[偵測] 成功自動識別到 Antigravity 安裝目錄: ",
-        "[错误] 未找到默认安装目录，请使用 --install-dir 手动指定您的安装路径！": "[錯誤] 未找到預設安裝目錄，請使用 --install-dir 手動指定您的安裝路徑！",
-        "[!] 未找到 1.0 备份文件。": "[!] 未找到 1.0 備份檔案。",
-        "详情: ": "詳情: ",
-        "[√] 注入成功: ": "[√] 注入成功: ",
-        "[跳过] 检测到 --no-kill 参数，跳过关闭 Antigravity 运行进程。": "[跳過] 偵測到 --no-kill 參數，跳過關閉 Antigravity 執行進程。",
-        "[启动] 检测到安装前反重力客户端处于开启状态，正在重新启动客户端...": "[啟動] 偵測到安裝前反重力用戶端處於開啟狀態，正在重新啟動用戶端...",
-        "[启动] 客户端启动成功！": "[啟動] 用戶端啟動成功！",
-        "[警告] 未找到客户端主程序: ": "[警告] 未找到用戶端主程式: ",
-        "[警告] 客户端启动失败: ": "[警告] 用戶端啟動失敗: ",
-        "[代理] 检测到 proxy_config 配置目录，正在注入代理模块...": "[代理] 偵測到 proxy_config 設定目錄，正在注入代理模組...",
-        "[代理] 代理模块注入成功: ": "[代理] 代理模組注入成功: ",
-        "[代理] 已清理代理注入文件: ": "[代理] 已清理代理注入檔案: ",
-        "[代理警告] 注入文件 ": "[代理警告] 注入檔案 ",
-        "[代理警告] 移除代理文件 ": "[代理警告] 移除代理檔案 "
-    };
-    const translateMsg = (args) => {
-        return args.map(arg => {
-            if (typeof arg === 'string') {
-                let res = arg;
-                for (const [k, v] of Object.entries(logTranslations)) {
-                    if (res.includes(k)) {
-                        res = res.split(k).join(v);
-                    }
-                }
-                return res;
-            }
-            return arg;
-        });
-    };
-    const origLog = console.log;
-    const origError = console.error;
-    const origWarn = console.warn;
-    console.log = (...args) => origLog(...translateMsg(args));
-    console.error = (...args) => origError(...translateMsg(args));
-    console.warn = (...args) => origWarn(...translateMsg(args));
-}
-
 if (IS_QUIET) {
     const appendGuardLog = (level, args) => {
         try {
@@ -654,48 +563,34 @@ function normalizeText(text) {
                .replace(/…/g, '...');
 }
 
-function getDictLoadPriority(file) {
-    const patchMatch = file.match(/^page_v(\d+)_extra\.json$/i);
-    if (patchMatch) {
-        const ver = parseInt(patchMatch[1], 10);
-        return [ver >= 236 ? 40 : 10, ver, file];
-    }
-    const versionSettingsMatch = file.match(/^page_settings_v(\d+)\.json$/i);
-    if (versionSettingsMatch) {
-        return [30, parseInt(versionSettingsMatch[1], 10), file];
-    }
-    return [20, 0, file];
-}
-
 function loadDictionary() {
     const totalMap = {};
-    const dictsDir = path.join(__dirname, DICTS_FOLDER);
-    if (fs.existsSync(dictsDir)) {
-        const files = fs.readdirSync(dictsDir)
-            .filter(f => f.endsWith('.json'))
-            .sort((a, b) => {
-                const pa = getDictLoadPriority(a);
-                const pb = getDictLoadPriority(b);
-                if (pa[0] !== pb[0]) return pa[0] - pb[0];
-                if (pa[1] !== pb[1]) return pa[1] - pb[1];
-                return pa[2].localeCompare(pb[2], 'en');
-            });
-        for (const file of files) {
-            try {
-                const filePath = path.join(dictsDir, file);
-                const fileContent = fs.readFileSync(filePath, 'utf-8');
-                const data = JSON.parse(fileContent);
-                for (const [k, v] of Object.entries(data)) {
-                    const normK = normalizeText(k);
-                    if (k !== normK && (/^ [^\s]/.test(k) || /[^\s] $/.test(k))) {
-                        totalMap[k] = v;
-                        if (!(normK in totalMap)) totalMap[normK] = v;
-                    } else if (normK) {
-                        totalMap[normK] = v;
-                    }
-                }
-            } catch (e) {
-                // ignore
+    const addEntry = (k, v) => {
+        const normK = normalizeText(k);
+        if (k !== normK && (/^ [^\s]/.test(k) || /[^\s] $/.test(k))) {
+            totalMap[k] = v;
+            if (!(normK in totalMap)) totalMap[normK] = v;
+        } else if (normK) {
+            totalMap[normK] = v;
+        }
+    };
+    const unifiedPath = path.join(__dirname, 'dict.json');
+    if (fs.existsSync(unifiedPath)) {
+        try {
+            const data = JSON.parse(fs.readFileSync(unifiedPath, 'utf-8'));
+            for (const [k, v] of Object.entries(data)) {
+                const val = Array.isArray(v) ? (USE_TW ? v[1] : v[0]) : v;
+                if (typeof val === 'string') addEntry(k, val);
+            }
+        } catch (e) {}
+    } else {
+        const dictsDir = path.join(__dirname, DICTS_FOLDER);
+        if (fs.existsSync(dictsDir)) {
+            for (const file of fs.readdirSync(dictsDir).filter(f => f.endsWith('.json')).sort()) {
+                try {
+                    const data = JSON.parse(fs.readFileSync(path.join(dictsDir, file), 'utf-8'));
+                    for (const [k, v] of Object.entries(data)) addEntry(k, v);
+                } catch (e) {}
             }
         }
     }
@@ -3741,8 +3636,8 @@ function install20(resourcesDir) {
     const dictCount = Object.keys(preloadedDict).length;
     if (dictCount < 100) {
         console.error(msg(
-            `[錯誤] 字典條目過少 (${dictCount} 條)，請確認 ${DICTS_FOLDER}/ 目錄完整，已拒絕注入以防覆寫！`,
-            `[错误] 字典条目过少 (${dictCount} 条)，请确认 ${DICTS_FOLDER}/ 目录完整，已拒绝注入以防覆盖！`
+            `[錯誤] 字典條目過少 (${dictCount} 條)，請確認 dict.json 完整，已拒絕注入以防覆寫！`,
+            `[错误] 字典条目过少 (${dictCount} 条)，请确认 dict.json 完整，已拒绝注入以防覆盖！`
         ));
         return false;
     }
@@ -3815,7 +3710,6 @@ function install20(resourcesDir) {
         'dist/preload.js',
         'dist/menu.js',
         'dist/tray.js',
-        'dist/loadingOverlay.js',
         'dist/updater.js',
         'dist/main.js',
         'dist/ipcHandlers.js',
@@ -4162,20 +4056,6 @@ function install20(resourcesDir) {
     }
 
     // 3.3 注入 loadingOverlay.js
-    if (extracted['dist/loadingOverlay.js']) {
-        let loadingContent = extracted['dist/loadingOverlay.js'];
-        const replacementText = USE_TW
-            ? '<div class="text">正在載入 Antigravity…</div>'
-            : '<div class="text">正在加载 Antigravity…</div>';
-        const patchedLoading = loadingContent
-            .replace('<div class="text">Loading Antigravity</div>', replacementText)
-            .replace('<div class="text">反重力引擎已啟動，正在努力擺脫地心引力...</div>', replacementText)
-            .replace('<div class="text">反重力引擎已启动，正在努力摆脱地心引力...</div>', replacementText);
-        if (patchedLoading !== loadingContent) {
-            replacements['dist/loadingOverlay.js'] = patchedLoading;
-        }
-    }
-
     // 3.4 注入 updater.js 與 main.js 原生對話框
     if (extracted['dist/updater.js']) {
         let updaterContent = cleanUpdaterJsContent(extracted['dist/updater.js']);
@@ -4973,192 +4853,6 @@ function restore20(resourcesDir) {
     return true;
 }
 
-// ==========================================
-// Antigravity 1.0 汉化引擎 (旧版 HTML 注入模式)
-// ==========================================
-const OLD_TARGET_FILES = [
-    path.join("resources", "app", "out", "vs", "code", "electron-browser", "workbench", "workbench-jetski-agent.html"),
-    path.join("resources", "app", "out", "vs", "code", "electron-browser", "workbench", "workbench.html")
-];
-
-function backupFiles10(installDir) {
-    for (const relPath of OLD_TARGET_FILES) {
-        const absPath = path.join(installDir, relPath);
-        const bakPath = absPath + ".bak";
-        if (fs.existsSync(absPath) && !fs.existsSync(bakPath)) {
-            fs.copyFileSync(absPath, bakPath);
-            console.log(`[备份] 已创建旧版 HTML 备份: ${path.basename(absPath)}.bak`);
-        }
-    }
-}
-
-function injectHtml10(installDir, htmlRelPath) {
-    const absPath = path.join(installDir, htmlRelPath);
-    if (!fs.existsSync(absPath)) return false;
-    
-    let content = fs.readFileSync(absPath, 'utf-8');
-    
-    const injectStr = '<script src="../../../../ag_agent_hanhua.js"></script>';
-    content = content.replace(/<script.*ag_agent_hanhua\.js.*><\/script>/g, '');
-    
-    if (content.includes('</body>')) {
-        content = content.replace('</body>', `${injectStr}</body>`);
-    } else {
-        content += injectStr;
-    }
-        
-    fs.writeFileSync(absPath, content, 'utf-8');
-    return true;
-}
-
-function updateChecksums10(installDir) {
-    const productJsonPath = path.join(installDir, "resources", "app", "product.json");
-    if (!fs.existsSync(productJsonPath)) return;
-    
-    const data = JSON.parse(fs.readFileSync(productJsonPath, 'utf-8'));
-    
-    for (const relPath of OLD_TARGET_FILES) {
-        const absPath = path.join(installDir, relPath);
-        if (fs.existsSync(absPath)) {
-            const key = relPath.replace(/\\/g, "/").replace("resources/app/out/", "");
-            
-            const fileBuffer = fs.readFileSync(absPath);
-            const hash = crypto.createHash('sha256').update(fileBuffer).digest();
-            data.checksums[key] = hash.toString('base64').replace(/=/g, '');
-        }
-    }
-    
-    fs.writeFileSync(productJsonPath, JSON.stringify(data, null, '\t'), 'utf-8');
-}
-
-function install10(installDir) {
-    console.log("====== 检测到 Antigravity 1.0 架构，正在使用 HTML 注入引擎 ======");
-    backupFiles10(installDir);
-    
-    // 生成单独的 js 汉化文件
-    const hanhuaJsPath = path.join(installDir, "resources", "app", "out", "ag_agent_hanhua.js");
-    fs.mkdirSync(path.dirname(hanhuaJsPath), { recursive: true });
-    
-    const jsContent = generateJs();
-    fs.writeFileSync(hanhuaJsPath, jsContent, 'utf-8');
-        
-    for (const html of OLD_TARGET_FILES) {
-        if (injectHtml10(installDir, html)) {
-            console.log(`[√] 注入成功: ${path.basename(html)}`);
-        }
-    }
-            
-    updateChecksums10(installDir);
-    resignAppOnMac(installDir);
-    console.log("[√] Antigravity 1.0 汉化部署完成！");
-    return true;
-}
-
-function restore10(installDir) {
-    console.log("====== 正在恢复 Antigravity 1.0 官方原版 ======");
-    let changed = false;
-    for (const relPath of OLD_TARGET_FILES) {
-        const absPath = path.join(installDir, relPath);
-        const bakPath = absPath + ".bak";
-        if (fs.existsSync(bakPath)) {
-            fs.copyFileSync(bakPath, absPath);
-            fs.unlinkSync(bakPath);
-            console.log(`[还原] 已恢复 HTML: ${path.basename(absPath)}`);
-            changed = true;
-        }
-    }
-    
-    const hanhuaJsPath = path.join(installDir, "resources", "app", "out", "ag_agent_hanhua.js");
-    if (fs.existsSync(hanhuaJsPath)) {
-        fs.unlinkSync(hanhuaJsPath);
-        console.log(`[还原] 已删除汉化脚本`);
-        changed = true;
-    }
-        
-    if (changed) {
-        updateChecksums10(installDir);
-        resignAppOnMac(installDir);
-        console.log("[√] 校验值已同步，1.0 软件恢复至原始状态。");
-    } else {
-        console.log("[!] 未找到 1.0 备份文件。");
-    }
-    return true;
-}
-
-// ==========================================
-// 代理模块管理 (Windows 平台可选注入)
-// ==========================================
-function injectProxyIfNeeded(installDir) {
-    if (process.platform !== 'win32') return;
-    const proxyConfigDir = path.join(__dirname, 'proxy_config');
-    if (!fs.existsSync(proxyConfigDir)) return;
-
-    let files = [];
-    try {
-        files = fs.readdirSync(proxyConfigDir).filter(f => {
-            const fullPath = path.join(proxyConfigDir, f);
-            return fs.statSync(fullPath).isFile();
-        });
-    } catch (e) {
-        return;
-    }
-
-    if (files.length === 0) return;
-
-    console.log(`\n[代理] 检测到 proxy_config 配置目录，正在注入代理模块...`);
-    const injectedFiles = [];
-    for (const file of files) {
-        const src = path.join(proxyConfigDir, file);
-        const dest = path.join(installDir, file);
-        try {
-            fs.copyFileSync(src, dest);
-            injectedFiles.push(file);
-        } catch (e) {
-            console.warn(`[代理警告] 注入文件 ${file} 失败: ${e.message}`);
-        }
-    }
-
-    if (injectedFiles.length > 0) {
-        console.log(`[代理] 代理模块注入成功: ${injectedFiles.join(', ')}`);
-    }
-}
-
-function restoreProxyIfNeeded(installDir) {
-    if (process.platform !== 'win32') return;
-    const proxyFiles = ['version.dll', 'dbghelp.dll', 'config.json'];
-    const proxyConfigDir = path.join(__dirname, 'proxy_config');
-    if (fs.existsSync(proxyConfigDir)) {
-        try {
-            const files = fs.readdirSync(proxyConfigDir);
-            for (const f of files) {
-                if (!proxyFiles.includes(f)) proxyFiles.push(f);
-            }
-        } catch (e) {
-            // ignore
-        }
-    }
-
-    const removedFiles = [];
-    for (const file of proxyFiles) {
-        const dest = path.join(installDir, file);
-        if (fs.existsSync(dest)) {
-            try {
-                fs.unlinkSync(dest);
-                removedFiles.push(file);
-            } catch (e) {
-                console.warn(`[代理警告] 移除代理文件 ${file} 失败: ${e.message}`);
-            }
-        }
-    }
-
-    if (removedFiles.length > 0) {
-        console.log(`[代理] 已清理代理注入文件: ${removedFiles.join(', ')}`);
-    }
-}
-
-// ==========================================
-// Windows 更新後自動偵測與自動恢復守衛模組
-// ==========================================
 function buildLaunchGuiVbs() {
     const lines = [
         'Option Explicit',
@@ -6097,19 +5791,14 @@ function installAutoGuard(installDir) {
                 fs.copyFileSync(path.join(__dirname, batFile), path.join(guardDir, batFile));
             }
 
-            for (const dictName of ['dicts', 'dicts_tw']) {
-                const srcDictDir = path.join(__dirname, dictName);
-                const dstDictDir = path.join(guardDir, dictName);
-                if (!fs.existsSync(srcDictDir)) continue;
-                fs.mkdirSync(dstDictDir, { recursive: true });
-                const srcJsonFiles = new Set(fs.readdirSync(srcDictDir).filter(f => f.endsWith('.json')));
-                for (const existing of fs.readdirSync(dstDictDir)) {
-                    if (!srcJsonFiles.has(existing)) {
-                        try { fs.unlinkSync(path.join(dstDictDir, existing)); } catch (_) {}
+            const srcUnified = path.join(__dirname, 'dict.json');
+            if (fs.existsSync(srcUnified)) {
+                fs.copyFileSync(srcUnified, path.join(guardDir, 'dict.json'));
+                for (const legacyDir of ['dicts', 'dicts_tw']) {
+                    const lp = path.join(guardDir, legacyDir);
+                    if (fs.existsSync(lp)) {
+                        try { fs.rmSync(lp, { recursive: true, force: true }); } catch (_) {}
                     }
-                }
-                for (const file of srcJsonFiles) {
-                    fs.copyFileSync(path.join(srcDictDir, file), path.join(dstDictDir, file));
                 }
             }
         }
@@ -6476,8 +6165,8 @@ function main() {
 
     if (!IS_QUIET) {
         console.log(msg(
-            `[語系] 自動偵測結果: ${langDisplay} (${DICTS_FOLDER}/, 來源=${DETECTED_LANG_INFO.source}, 區域=${DETECTED_LANG_INFO.rawLocale})`,
-            `[语系] 自动检测结果: ${langDisplay} (${DICTS_FOLDER}/, 来源=${DETECTED_LANG_INFO.source}, 区域=${DETECTED_LANG_INFO.rawLocale})`
+            `[語系] 自動偵測結果: ${langDisplay} (dict.json, 來源=${DETECTED_LANG_INFO.source}, 區域=${DETECTED_LANG_INFO.rawLocale})`,
+            `[语系] 自动检测结果: ${langDisplay} (dict.json, 来源=${DETECTED_LANG_INFO.source}, 区域=${DETECTED_LANG_INFO.rawLocale})`
         ));
     }
 
@@ -6494,31 +6183,25 @@ function main() {
     const isV2 = fs.existsSync(asarPath);
     let success = false;
 
+    if (!isV2) {
+        console.error(msg(`[錯誤] 找不到 Antigravity 2.0 封裝檔: ${asarPath}`, `[错误] 找不到 Antigravity 2.0 封装文件: ${asarPath}`));
+        if (huifu && !IS_AUTO_MODE && !IS_NO_GUARD && process.platform === 'win32') {
+            uninstallAutoGuard();
+        }
+        process.exit(1);
+    }
+
     if (huifu) {
         console.log(msg("====== 正在卸載中文漢化，恢復官方原版 ======", "====== 正在卸载中文汉化，恢复官方原版 ======"));
-        if (isV2) {
-            success = restore20(resourcesDir);
-        } else {
-            success = restore10(installDir);
-        }
+        success = restore20(resourcesDir);
         if (!IS_AUTO_MODE && !IS_NO_GUARD && process.platform === 'win32') {
-            restoreProxyIfNeeded(installDir);
             uninstallAutoGuard();
-        } else if (success) {
-            restoreProxyIfNeeded(installDir);
         }
     } else {
         console.log(msg(`====== 正在安裝 Antigravity ${langDisplay}漢化 ======`, `====== 正在安装 Antigravity ${langDisplay}汉化 ======`));
-        if (isV2) {
-            success = install20(resourcesDir);
-        } else {
-            success = install10(installDir);
-        }
-        if (success) {
-            injectProxyIfNeeded(installDir);
-            if (!IS_AUTO_MODE && !IS_NO_GUARD && process.platform === 'win32') {
-                installAutoGuard(installDir);
-            }
+        success = install20(resourcesDir);
+        if (success && !IS_AUTO_MODE && !IS_NO_GUARD && process.platform === 'win32') {
+            installAutoGuard(installDir);
         }
     }
 
