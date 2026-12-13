@@ -2128,6 +2128,76 @@ function generateJs(preloadedDict) {
             return normText.replace(/^(.+?) is no longer available\\. Runs will fail until you pick another model\\.$/i, (m, a) => USE_TW ? (a + " 已不再提供。在您選擇其他模型前，執行將會失敗。") : (a + " 已不再可用。在您选择其他模型前，运行将会失败。"));
         }
 
+        // v2.40.0 動態配額 / 儲存重設 / 語音 / 思考深度 / 搜尋無結果等句型
+        const mOutOfQuotaIn = normText.match(/^Out of quota · resets in (.+)$/);
+        if (mOutOfQuotaIn) {
+            return USE_TW ? ("配額已用完 · 將於 " + mOutOfQuotaIn[1] + " 後重設") : ("配额已用完 · 将于 " + mOutOfQuotaIn[1] + " 后重置");
+        }
+        const mFiveHourRefresh = normText.match(/^Your 5-hour usage limit has been reached\. It will refresh on (.+?)\.?$/);
+        if (mFiveHourRefresh) {
+            return USE_TW ? ("已達 5 小時使用上限，將於 " + mFiveHourRefresh[1] + " 刷新。") : ("已达 5 小时使用上限，将于 " + mFiveHourRefresh[1] + " 刷新。");
+        }
+        const mQuotaModelReset = normText.match(/^Your quota for this model (?:resets|will reset) (?:at|on) (.+?)\.?$/);
+        if (mQuotaModelReset) {
+            return USE_TW ? ("此模型的配額將於 " + mQuotaModelReset[1] + " 重設。") : ("此模型的配额将于 " + mQuotaModelReset[1] + " 重置。");
+        }
+        const mQuotaNamedReset = normText.match(/^Your quota for (.+?) resets (?:at|on) (.+?)\.?$/);
+        if (mQuotaNamedReset) {
+            return USE_TW ? ("您的 " + mQuotaNamedReset[1] + " 配額將於 " + mQuotaNamedReset[2] + " 重設。") : ("您的 " + mQuotaNamedReset[1] + " 配额将于 " + mQuotaNamedReset[2] + " 重置。");
+        }
+        const mBankedCount = normText.match(/^(\d+) banked resets?$/);
+        if (mBankedCount) {
+            return USE_TW ? (mBankedCount[1] + " 次儲存重設") : (mBankedCount[1] + " 次存储重置");
+        }
+        const mUseBanked = normText.match(/^Use (\d+) banked resets?\?$/);
+        if (mUseBanked) {
+            return USE_TW ? ("使用 " + mUseBanked[1] + " 次儲存重設？") : ("使用 " + mUseBanked[1] + " 次存储重置？");
+        }
+        const mArchivedConv = normText.match(/^(\d+) archived conversations?$/);
+        if (mArchivedConv) {
+            return USE_TW ? (mArchivedConv[1] + " 個已封存對話") : (mArchivedConv[1] + " 个已归档对话");
+        }
+        const mSubagentCnt = normText.match(/^(\d+) subagents?$/);
+        if (mSubagentCnt) {
+            return USE_TW ? (mSubagentCnt[1] + " 個子代理程式") : (mSubagentCnt[1] + " 个子智能体");
+        }
+        const mSavedApiKey = normText.match(/^Saved Gemini API key ending in (.+)$/);
+        if (mSavedApiKey) {
+            return USE_TW ? ("已儲存尾碼為 " + mSavedApiKey[1] + " 的 Gemini API 金鑰") : ("已保存尾号为 " + mSavedApiKey[1] + " 的 Gemini API 密钥");
+        }
+        const mOpenSubagent = normText.match(/^Open Subagent:\s*(.+)$/);
+        if (mOpenSubagent) {
+            return USE_TW ? ("開啟子代理程式：" + mOpenSubagent[1]) : ("打开子智能体：" + mOpenSubagent[1]);
+        }
+        const mThinkingFor = normText.match(/^Thinking effort for (.+)$/);
+        if (mThinkingFor) {
+            return mThinkingFor[1] + " 的思考深度";
+        }
+        const mMuteAgy = normText.match(/^Mute Antigravity \((.+)\)$/);
+        if (mMuteAgy) {
+            return USE_TW ? ("將 Antigravity 靜音 (" + mMuteAgy[1] + ")") : ("将 Antigravity 静音 (" + mMuteAgy[1] + ")");
+        }
+        const mUnmuteAgy = normText.match(/^Unmute Antigravity \((.+)\)$/);
+        if (mUnmuteAgy) {
+            return USE_TW ? ("取消 Antigravity 靜音 (" + mUnmuteAgy[1] + ")") : ("取消 Antigravity 静音 (" + mUnmuteAgy[1] + ")");
+        }
+        const mSendAll = normText.match(/^Send all \((\d+)\)$/);
+        if (mSendAll) {
+            return USE_TW ? ("全部傳送 (" + mSendAll[1] + ")") : ("全部发送 (" + mSendAll[1] + ")");
+        }
+        const mWordWrap = normText.match(/^Enable Word Wrap \((.+)\)$/);
+        if (mWordWrap) {
+            return USE_TW ? ("啟用自動換行 (" + mWordWrap[1] + ")") : ("启用自动换行 (" + mWordWrap[1] + ")");
+        }
+        const mNoSettings = normText.match(/^No settings match [“"](.+)[”"]$/);
+        if (mNoSettings) {
+            return USE_TW ? ("沒有符合「" + mNoSettings[1] + "」的設定") : ("没有匹配“" + mNoSettings[1] + "”的设置");
+        }
+        const mAvailCredits = normText.match(/^Available AI credits:\s*(.+)$/);
+        if (mAvailCredits) {
+            return USE_TW ? ("可用 AI 點數：" + mAvailCredits[1]) : ("可用 AI 积分：" + mAvailCredits[1]);
+        }
+
         return null;
     }
 
@@ -3763,7 +3833,10 @@ function install20(resourcesDir) {
         'dist/remote/sshErrorText.js',
         'dist/remote/sshConfigHosts.js',
         'dist/cablev2.js',
-        'dist/computer/overlay.js'
+        'dist/computer/overlay.js',
+        'dist/computer/desktopTrayController.js',
+        'dist/computer/computerTray.js',
+        'dist/customWindowControls.js'
     ];
     let extracted;
     try {
@@ -4684,6 +4757,33 @@ function _trIpcNotif(opts) {
         ov = ov.replace("return 'unnamed';", USE_TW ? "return '未命名';" : "return '未命名';");
         ov = ov.replace('return `Agent: ${label}`;', USE_TW ? 'return `代理程式：${label}`;' : 'return `智能体：${label}`;');
         if (ov !== extracted['dist/computer/overlay.js']) replacements['dist/computer/overlay.js'] = ov;
+    }
+
+    if (extracted['dist/computer/desktopTrayController.js']) {
+        let dt = extracted['dist/computer/desktopTrayController.js'];
+        dt = dt.replace("needs_confirmation: 'Needs confirmation'", `needs_confirmation: '${USE_TW ? '需要確認' : '需要确认'}'`);
+        dt = dt.replace("needs_permission: 'Needs permission'", `needs_permission: '${USE_TW ? '需要權限' : '需要权限'}'`);
+        dt = dt.replace("in_control: \"You're in control\"", 'in_control: "由你接管中"');
+        dt = dt.replace("working: 'Working'", `working: '${USE_TW ? '執行中' : '运行中'}'`);
+        dt = dt.replace("label: 'Review in Hub'", `label: '${USE_TW ? '在主控台檢視' : '在主控台查看'}'`);
+        dt = dt.replace("'Deny && Stop' : 'Stop'", USE_TW ? "'拒絕並停止' : '停止'" : "'拒绝并停止' : '停止'");
+        dt = dt.replace("label: 'Stop all desktop agents'", `label: '${USE_TW ? '停止所有桌面代理程式' : '停止所有桌面智能体'}'`);
+        if (dt !== extracted['dist/computer/desktopTrayController.js']) replacements['dist/computer/desktopTrayController.js'] = dt;
+    }
+
+    if (extracted['dist/computer/computerTray.js']) {
+        let ct = extracted['dist/computer/computerTray.js'];
+        ct = ct.replace("'An agent needs your confirmation'", `'${USE_TW ? '有代理程式需要你的確認' : '有智能体需要你的确认'}'`);
+        ct = ct.replace("'An agent needs your permission'", `'${USE_TW ? '有代理程式需要你的權限' : '有智能体需要你的权限'}'`);
+        if (ct !== extracted['dist/computer/computerTray.js']) replacements['dist/computer/computerTray.js'] = ct;
+    }
+
+    if (extracted['dist/customWindowControls.js']) {
+        let wc = extracted['dist/customWindowControls.js'];
+        wc = wc.replace("minimize: 'Minimize'", "minimize: '最小化'");
+        wc = wc.replace("maximize: 'Maximize'", "maximize: '最大化'");
+        wc = wc.replace("close: 'Close'", `close: '${USE_TW ? '關閉' : '关闭'}'`);
+        if (wc !== extracted['dist/customWindowControls.js']) replacements['dist/customWindowControls.js'] = wc;
     }
 
     // 4. 手術式重新封裝 ASAR（優先原子替換，自動／接管模式嚴禁熱覆寫）
@@ -5923,7 +6023,7 @@ function registerWindowsUninstaller(installDir, guardDir) {
     try {
         const asarPath = path.join(installDir, 'resources', 'app.asar');
         const st = inspectAsarStatus(asarPath);
-        const displayVersion = (st && st.version) ? st.version : '2.37.0';
+        const displayVersion = (st && st.version) ? st.version : '2.40.0';
         const displayName = msg('Antigravity 2.0 繁體中文化套件', 'Antigravity 2.0 简体中文化套件');
         const exePath = path.join(installDir, 'Antigravity.exe');
         const restoreBat = path.join(guardDir, 'Restore.bat');
