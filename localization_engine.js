@@ -2092,6 +2092,92 @@ function generateJs(preloadedDict) {
         if (mAvailCredits) {
             return USE_TW ? ("可用 AI 點數：" + mAvailCredits[1]) : ("可用 AI 积分：" + mAvailCredits[1]);
         }
+        const mMoreAct = normText.match(/^More (actions|options) for (.+)$/);
+        if (mMoreAct) {
+            return (mMoreAct[1] === "actions" ? (USE_TW ? "更多操作：" : "更多操作：") : (USE_TW ? "更多選項：" : "更多选项：")) + mMoreAct[2];
+        }
+        const mDetailsFor = normText.match(/^Details for (.+)$/);
+        if (mDetailsFor) {
+            return (USE_TW ? "詳細資料：" : "详细信息：") + mDetailsFor[1];
+        }
+        const mRecShortcut = normText.match(/^Recording shortcut for (.+)$/);
+        if (mRecShortcut) {
+            return (USE_TW ? "正在錄製快捷鍵：" : "正在录制快捷键：") + mRecShortcut[1];
+        }
+        const mRmCtx = normText.match(/^Remove context from (.+)$/);
+        if (mRmCtx) {
+            return (USE_TW ? "移除上下文：" : "移除上下文：") + mRmCtx[1];
+        }
+        const mAuthCode = normText.match(/^Authorization code for (.+)$/);
+        if (mAuthCode) {
+            return (USE_TW ? "授權碼：" : "授权码：") + mAuthCode[1];
+        }
+        const mSearchGoogle = normText.match(/^Search Google for "(.+)"$/);
+        if (mSearchGoogle) {
+            return USE_TW ? ("在 Google 搜尋「" + mSearchGoogle[1] + "」") : ("在 Google 搜索“" + mSearchGoogle[1] + "”");
+        }
+        const mFailedVerbQ = normText.match(/^Failed to (save|start|delete) "(.+)"$/);
+        if (mFailedVerbQ) {
+            const vm = USE_TW ? { save: "儲存", start: "啟動", delete: "刪除" } : { save: "保存", start: "启动", delete: "删除" };
+            return USE_TW ? ("無法" + vm[mFailedVerbQ[1]] + "「" + mFailedVerbQ[2] + "」") : ("无法" + vm[mFailedVerbQ[1]] + "“" + mFailedVerbQ[2] + "”");
+        }
+        const mPastVerbQ = normText.match(/^(Deleted|Enabled|Started) "(.+)"$/);
+        if (mPastVerbQ) {
+            const pm = USE_TW ? { Deleted: "已刪除", Enabled: "已啟用", Started: "已啟動" } : { Deleted: "已删除", Enabled: "已启用", Started: "已启动" };
+            return USE_TW ? (pm[mPastVerbQ[1]] + "「" + mPastVerbQ[2] + "」") : (pm[mPastVerbQ[1]] + "“" + mPastVerbQ[2] + "”");
+        }
+        const mCannotAddDir = normText.match(/^Cannot add folder: "(.+)"$/);
+        if (mCannotAddDir) {
+            return USE_TW ? ("無法新增資料夾：「" + mCannotAddDir[1] + "」") : ("无法添加文件夹：“" + mCannotAddDir[1] + "”");
+        }
+        const mRetrySignIn = normText.match(/^Retry loading sign-in for (.+)$/);
+        if (mRetrySignIn) {
+            return (USE_TW ? "重試載入登入頁面：" : "重试加载登录页面：") + mRetrySignIn[1];
+        }
+        const mMicFor = normText.match(/^Microphone access for (.+)$/);
+        if (mMicFor) {
+            return (USE_TW ? "麥克風存取權限：" : "麦克风访问权限：") + mMicFor[1];
+        }
+        const mSecretFor = normText.match(/^(New secret|Secret) for (.+)$/);
+        if (mSecretFor) {
+            return (mSecretFor[1] === "New secret" ? (USE_TW ? "新增金鑰：" : "新建密钥：") : (USE_TW ? "金鑰：" : "密钥：")) + mSecretFor[2];
+        }
+        const mLabelFor = normText.match(/^Label for (.+)$/);
+        if (mLabelFor) {
+            return (USE_TW ? "標籤：" : "标签：") + mLabelFor[1];
+        }
+        const mMsgFrom = normText.match(/^Message from (.+)$/);
+        if (mMsgFrom) {
+            return (USE_TW ? "來自 " : "来自 ") + mMsgFrom[1] + (USE_TW ? " 的訊息" : " 的消息");
+        }
+        const mSwitchEnv = normText.match(/^Switch environment \((.+)\)$/);
+        if (mSwitchEnv) {
+            return (USE_TW ? "切換環境 (" : "切换环境 (") + mSwitchEnv[1] + ")";
+        }
+        const mSignInTo = normText.match(/^Sign in to (.+)$/);
+        if (mSignInTo) {
+            return (USE_TW ? "登入 " : "登录 ") + mSignInTo[1];
+        }
+        const mCloneFrom = normText.match(/^Clone from (.+)$/);
+        if (mCloneFrom) {
+            return (USE_TW ? "複製來源：" : "克隆自 ") + mCloneFrom[1];
+        }
+        const mPushedTo = normText.match(/^Pushed to (.+)$/);
+        if (mPushedTo) {
+            return (USE_TW ? "已推送至 " : "已推送至 ") + mPushedTo[1];
+        }
+        const mDetachedAt = normText.match(/^Detached at (.+)$/);
+        if (mDetachedAt) {
+            return (USE_TW ? "分離 HEAD 位於 " : "分离头指针位于 ") + mDetachedAt[1];
+        }
+        const mFailSelWs = normText.match(/^Failed to select workspace:\s*(.+)$/);
+        if (mFailSelWs) {
+            return (USE_TW ? "選擇工作區失敗：" : "选择工作区失败：") + mFailSelWs[1];
+        }
+        const mFileExistsAt = normText.match(/^A file already exists at (.+)$/);
+        if (mFileExistsAt) {
+            return (USE_TW ? "此路徑已存在檔案：" : "此路径已存在文件：") + mFileExistsAt[1];
+        }
 
         return null;
     }
@@ -3074,7 +3160,12 @@ function generateJs(preloadedDict) {
 })();
 ${SIGNATURE_END}`;
 
-    return jsSource.replace("DICT_PLACEHOLDER", () => dictJson);
+    const slimSource = jsSource
+        .split('\n')
+        .map(line => line.trim())
+        .filter(line => line.length > 0 && (!line.startsWith('//') || line.startsWith('// ---')))
+        .join('\n');
+    return slimSource.replace("DICT_PLACEHOLDER", () => dictJson);
 }
 
 function cleanJsContent(content) {
@@ -3418,7 +3509,7 @@ function detectInstallationDir(manualDir) {
             }
             return resolved;
         } else {
-            console.error(`[错误] 手动指定的路径不存在: ${manualDir}`);
+            console.error(msg(`[錯誤] 手動指定的路徑不存在: ${manualDir}`, `[错误] 手动指定的路径不存在: ${manualDir}`));
             process.exit(1);
         }
     }
@@ -3457,7 +3548,7 @@ function detectInstallationDir(manualDir) {
 
         for (const p of candidates) {
             if (fs.existsSync(p) && hasAntigravityResources(p)) {
-                console.log(`[探测] 成功自动识别到 Antigravity 安装目录: ${p}`);
+                console.log(msg(`[偵測] 成功自動識別到 Antigravity 安裝目錄: ${p}`, `[探测] 成功自动识别到 Antigravity 安装目录: ${p}`));
                 return path.resolve(p);
             }
         }
@@ -3493,12 +3584,12 @@ function detectInstallationDir(manualDir) {
 
     for (const p of candidates) {
         if (fs.existsSync(p) && hasAntigravityResources(p)) {
-            console.log(`[探测] 成功自动识别到 Antigravity 安装目录: ${p}`);
+            console.log(msg(`[偵測] 成功自動識別到 Antigravity 安裝目錄: ${p}`, `[探测] 成功自动识别到 Antigravity 安装目录: ${p}`));
             return path.resolve(p);
         }
     }
 
-    console.error("[错误] 未找到默认安装目录，请使用 --install-dir 手动指定您的安装路径！");
+    console.error(msg("[錯誤] 未找到預設安裝目錄，請使用 --install-dir 手動指定您的安裝路徑！", "[错误] 未找到默认安装目录，请使用 --install-dir 手动指定您的安装路径！"));
     process.exit(1);
 }
 
@@ -3560,7 +3651,7 @@ function cleanElectronCache() {
         } catch (e) {}
     }
     if (cleanedCount > 0) {
-        console.log(`[缓存] 已自动清理 ${cleanedCount} 个应用缓存目录，避免新旧版本字节码冲突。`);
+        console.log(msg(`[快取] 已自動清理 ${cleanedCount} 個應用程式快取目錄，避免新舊版本位元組碼衝突。`, `[缓存] 已自动清理 ${cleanedCount} 个应用缓存目录，避免新旧版本字节码冲突。`));
     }
 }
 
@@ -3583,15 +3674,15 @@ function resignAppOnMac(anyPath) {
         try {
             runCommandSync(`xattr -cr "${targetApp}"`);
         } catch (e) {}
-        console.log(`[签名] 检测到 macOS 平台，正在对应用包进行本地 ad-hoc 深度重签名: ${targetApp} ...`);
+        console.log(msg(`[簽章] 偵測到 macOS 平台，正在對應用程式套件進行本機 ad-hoc 深度重簽章: ${targetApp} ...`, `[签名] 检测到 macOS 平台，正在对应用包进行本地 ad-hoc 深度重签名: ${targetApp} ...`));
         const signRes = runCommandSync(`codesign --force --deep --sign - "${targetApp}"`);
         if (signRes.success) {
             console.log(`[签名] 重新签名成功！`);
         } else {
-            console.warn(`[警告] 重新签名失败。可能会导致应用无法打开。详情:\n${signRes.stderr}\n${signRes.stdout}`);
+            console.warn(msg(`[警告] 重新簽章失敗，可能導致應用程式無法開啟。詳情:\n${signRes.stderr}\n${signRes.stdout}`, `[警告] 重新签名失败。可能会导致应用无法打开。详情:\n${signRes.stderr}\n${signRes.stdout}`));
         }
     } else {
-        console.warn(`[警告] 未能从路径 ${anyPath} 识别到有效的 .app 路径，跳过重新签名。`);
+        console.warn(msg(`[警告] 未能從路徑 ${anyPath} 識別到有效的 .app 路徑，略過重新簽章。`, `[警告] 未能从路径 ${anyPath} 识别到有效的 .app 路径，跳过重新签名。`));
     }
 }
 
@@ -3602,7 +3693,7 @@ function ensureWritePermission(targetDir) {
         return true;
     } catch (err) {
         if (process.getuid && process.getuid() !== 0) {
-            console.log("[权限] 检测到当前用户对 macOS 应用目录缺少写入权限，正在尝试请求管理员权限 (sudo) 重新运行...");
+            console.log(msg("[權限] 偵測到目前使用者對 macOS 應用程式目錄缺少寫入權限，正在嘗試請求管理員權限 (sudo) 重新執行...", "[权限] 检测到当前用户对 macOS 应用目录缺少写入权限，正在尝试请求管理员权限 (sudo) 重新运行..."));
             const args = process.argv.slice(1);
             const res = child_process.spawnSync('sudo', [process.execPath, ...args], {
                 stdio: 'inherit'
@@ -3610,7 +3701,7 @@ function ensureWritePermission(targetDir) {
             if (res.status === 0) {
                 process.exit(0);
             } else {
-                console.error("\n[错误] 管理员提权执行失败或用户取消了密码输入。");
+                console.error(msg("\n[錯誤] 管理員提權執行失敗或使用者取消了密碼輸入。", "\n[错误] 管理员提权执行失败或用户取消了密码输入。"));
                 process.exit(res.status || 1);
             }
         }
@@ -3997,7 +4088,7 @@ function install20(resourcesDir) {
         const idx = menuCleaned.indexOf(targetStr);
         if (idx !== -1) {
             replacements['dist/menu.js'] = menuCleaned.substring(0, idx) + menuTranslationJs + "\n    " + menuCleaned.substring(idx);
-            console.log(`[修改] 選單中文化注入完成！`);
+            console.log(msg(`[修改] 選單中文化注入完成！`, `[修改] 菜单汉化注入完成！`));
         }
     }
 
@@ -4052,10 +4143,9 @@ function install20(resourcesDir) {
     /* --- TRAY TRANSLATION END --- */`
         );
         replacements['dist/tray.js'] = trayPatched;
-        console.log(`[修改] 系統匣中文化注入完成！`);
+        console.log(msg(`[修改] 系統匣中文化注入完成！`, `[修改] 托盘菜单汉化注入完成！`));
     }
 
-    // 3.3 注入 loadingOverlay.js
     // 3.4 注入 updater.js 與 main.js 原生對話框
     if (extracted['dist/updater.js']) {
         let updaterContent = cleanUpdaterJsContent(extracted['dist/updater.js']);
