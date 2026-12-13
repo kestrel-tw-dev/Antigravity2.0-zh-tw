@@ -354,30 +354,11 @@ function msg(twText, cnText) {
     return USE_TW ? twText : cnText;
 }
 
-const IS_AUTO_MODE = process.argv.includes('--auto');
-const IS_IF_NEEDED = process.argv.includes('--if-needed');
 const IS_QUIET = process.argv.includes('--quiet');
 const IS_LAUNCH = process.argv.includes('--launch');
 const IS_NO_LAUNCH = process.argv.includes('--no-launch');
 const IS_CHECK_ONLY = process.argv.includes('--check');
-const IS_INSTALL_GUARD = process.argv.includes('--install-guard');
-const IS_UNINSTALL_GUARD = process.argv.includes('--uninstall-guard');
-const IS_NO_GUARD = process.argv.includes('--no-guard');
-const IS_TAKEOVER_POST_UPDATE = process.argv.includes('--takeover-post-update');
-const IS_CHECK_PATCH_NEEDED = process.argv.includes('--check-patch-needed');
-
 const UPDATER_HOOK_START = "/* --- ANTIGRAVITY UPDATE AUTO-DETECT HOOK START --- */";
-const UPDATER_HOOK_VERSION_MARKER = "/* TW-GUARD-V2 */";
-const UPDATER_HOOK_END = "/* --- ANTIGRAVITY UPDATE AUTO-DETECT HOOK END --- */";
-const GUARD_DIR_NAME = "antigravity-localization";
-const GUARD_TASK_NAME = "Antigravity_AutoGuard";
-const LEGACY_GUARD_TASK_NAME = "Antigravity_TW_AutoGuard";
-const UNINSTALL_REG_KEY = "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\AntigravityLocalization";
-
-function getGuardDir() {
-    const localAppData = process.env.LOCALAPPDATA || path.join(os.homedir(), 'AppData', 'Local');
-    return path.join(localAppData, GUARD_DIR_NAME);
-}
 const BRAND_TITLE_ALIASES = {
     english: 'english',
     en: 'english',
@@ -410,17 +391,10 @@ const VALID_CLI_BOOLEAN_FLAGS = new Set([
     '--tw',
     '--cn',
     '--sc',
-    '--auto',
-    '--if-needed',
     '--quiet',
     '--launch',
     '--no-launch',
     '--check',
-    '--install-guard',
-    '--uninstall-guard',
-    '--no-guard',
-    '--takeover-post-update',
-    '--check-patch-needed',
     '--huifu',
     '--restore',
     '--no-kill',
@@ -502,51 +476,28 @@ function printCliUsage() {
   --tw / --cn                強制使用繁體中文 / 簡體中文
   --lang <auto|tw|cn>        指定語系模式
   --install-dir <path>       手動指定 Antigravity 安裝目錄或 resources 目錄
-  --check                    檢查目前中文化與自動偵測守衛狀態
-  --restore                  還原為官方英文原版並移除守衛
+  --check                    檢查目前中文化狀態
+  --restore                  還原為官方英文原版
   --no-launch                執行完成後不自動啟動 Antigravity
   --no-kill                  不自動關閉正在執行的 Antigravity 進程
-  --no-guard                 本次不安裝/不移除背景自動偵測守衛
-  --install-guard            僅安裝/更新背景自動偵測守衛鏡像
-  --uninstall-guard          僅移除背景自動偵測守衛
   --brand-title <mode>       視窗標題模式: english | translated | hidden
   --help, -h                 顯示此說明`,
         `用法: node localization_engine.js [选项]
   --tw / --cn                强制使用繁体中文 / 简体中文
   --lang <auto|tw|cn>        指定语系模式
   --install-dir <path>       手动指定 Antigravity 安装目录或 resources 目录
-  --check                    检查当前汉化与自动检测守卫状态
-  --restore                  还原为官方英文原版并移除守卫
+  --check                    检查当前汉化状态
+  --restore                  还原为官方英文原版
   --no-launch                执行完成后不自动启动 Antigravity
   --no-kill                  不自动关闭正在运行的 Antigravity 进程
-  --no-guard                 本次不安装/不移除后台自动检测守卫
-  --install-guard            仅安装/更新后台自动检测守卫镜像
-  --uninstall-guard          仅移除后台自动检测守卫
   --brand-title <mode>       窗口标题模式: english | translated | hidden
   --help, -h                 显示此帮助`
     ));
 }
 
 if (IS_QUIET) {
-    const appendGuardLog = (level, args) => {
-        try {
-            const gDir = getGuardDir();
-            fs.mkdirSync(gDir, { recursive: true });
-            const logPath = path.join(gDir, 'guard.log');
-            try {
-                if (fs.existsSync(logPath) && fs.statSync(logPath).size > 256 * 1024) {
-                    const raw = fs.readFileSync(logPath);
-                    fs.writeFileSync(logPath, raw.subarray(Math.floor(raw.length / 2)));
-                }
-            } catch (_) {}
-            const msg = args.map(a => (typeof a === 'string' ? a : JSON.stringify(a))).join(' ');
-            const ts = new Date().toISOString();
-            fs.appendFileSync(logPath, `[${ts}] [${level}] ${msg}\n`, 'utf8');
-        } catch (_) {}
-    };
-    console.log = (...args) => appendGuardLog('INFO', args);
-    console.warn = (...args) => appendGuardLog('WARN', args);
-    console.error = (...args) => appendGuardLog('ERROR', args);
+    console.log = () => {};
+    console.warn = () => {};
 }
 
 const SIGNATURE_START = "/* --- ANTIGRAVITY CHINESE LOCALIZATION START --- */";
@@ -3216,11 +3167,8 @@ function inspectAsarStatus(asarPath) {
         }
         const isLocalized = preload.includes(SIGNATURE_START);
         const installedLang = isLocalized ? (preload.includes('const USE_TW = true;') ? 'tw' : 'cn') : null;
-        const hasUpdaterHook = typeof updater === 'string' ? updater.includes(UPDATER_HOOK_START) : true;
-        const hasLatestUpdaterHook = typeof updater === 'string'
-            ? (updater.includes(UPDATER_HOOK_START) && updater.includes(UPDATER_HOOK_VERSION_MARKER))
-            : true;
-        return { valid: true, reason: 'ok', version, isLocalized, hasUpdaterHook, hasLatestUpdaterHook, installedLang };
+        const hasUpdaterHook = typeof updater === 'string' ? updater.includes(UPDATER_HOOK_START) : false;
+        return { valid: true, reason: 'ok', version, isLocalized, hasUpdaterHook, installedLang };
     } catch (e) {
         return { valid: false, reason: e.message || 'read_error', version: null, isLocalized: false, hasUpdaterHook: false, hasLatestUpdaterHook: false, installedLang: null };
     }
@@ -3743,19 +3691,6 @@ function install20(resourcesDir) {
         return false;
     }
 
-    if (
-        IS_IF_NEEDED &&
-        asarStatus.isLocalized &&
-        asarStatus.installedLang === targetLang &&
-        (process.platform !== 'win32' || IS_NO_GUARD || asarStatus.hasLatestUpdaterHook)
-    ) {
-        console.log(msg(
-            `[略過] 目前版本 (${asarStatus.version}) 已包含完整${langDisplay}漢化與更新自動偵測引擎。`,
-            `[跳过] 当前版本 (${asarStatus.version}) 已包含完整${langDisplay}汉化与更新自动检测引擎。`
-        ));
-        return true;
-    }
-
     if (asarStatus.isLocalized && asarStatus.installedLang && asarStatus.installedLang !== targetLang) {
         console.log(msg(
             `[語系] 偵測到目標語系變更 (${asarStatus.installedLang} -> ${targetLang})，將切換並重新封裝${langDisplay}...`,
@@ -4175,108 +4110,10 @@ function install20(resourcesDir) {
     MenuUpdateStep["RestartToUpdate"] = "重启以更新";`;
         updaterContent = updaterContent.replace(targetMenuStep, replacementMenuStep);
 
-        const updaterHookBody = String.raw`
-/* --- ANTIGRAVITY UPDATE AUTO-DETECT HOOK START --- */
-/* TW-GUARD-V2 */
-;(function () {
-    try {
-        const _fs = require('fs');
-        const _path = require('path');
-        const _os = require('os');
-        const _cp = require('child_process');
-        let _watchdogSpawned = false;
-        function _appendHookLog(guardDir, text) {
-            try {
-                if (!_fs.existsSync(guardDir)) return;
-                const ts = new Date().toISOString();
-                _fs.appendFileSync(_path.join(guardDir, 'guard.log'), '[' + ts + '] [HOOK] ' + text + '\n', 'utf8');
-            } catch (_e) {}
+        if (updaterContent !== extracted['dist/updater.js']) {
+            replacements['dist/updater.js'] = updaterContent;
         }
-        function _getAutoUpdaterObj() {
-            try {
-                const _eu = (typeof electron_updater_1 !== 'undefined' && electron_updater_1) || require('electron-updater');
-                return _eu && _eu.autoUpdater ? _eu.autoUpdater : null;
-            } catch (_e) {
-                return null;
-            }
-        }
-        function _spawnLocalizationUpdateWatchdog(isSilentMode, shouldAutoRelaunch) {
-            if (_watchdogSpawned || process.platform !== 'win32') return false;
-            const updaterObj = _getAutoUpdaterObj();
-            if (!updaterObj || !updaterObj.installerPath) return false;
-            const localAppData = process.env.LOCALAPPDATA || _path.join(_os.homedir(), 'AppData', 'Local');
-            if (!localAppData) return false;
-            const guardDir = _path.join(localAppData, 'antigravity-localization');
-            const enginePath = _path.join(guardDir, 'localization_engine.js');
-            const watchdogVbs = _path.join(guardDir, 'update_watchdog.vbs');
-            if (!_fs.existsSync(enginePath) || !_fs.existsSync(watchdogVbs)) return false;
-            const sysRoot = process.env.SystemRoot || 'C:\\Windows';
-            let wscriptExe = _path.join(sysRoot, 'System32', 'wscript.exe');
-            if (!_fs.existsSync(wscriptExe)) wscriptExe = 'wscript.exe';
-            const installDir = _path.dirname(process.execPath);
-            if (!isSilentMode) {
-                updaterObj.autoRunAppAfterInstall = false;
-            }
-            const vbsArgs = ['//B', '//Nologo', watchdogVbs, installDir, String(process.pid), shouldAutoRelaunch ? '1' : '0'];
-            const envCopy = Object.assign({}, process.env);
-            delete envCopy.ELECTRON_RUN_AS_NODE;
-            delete envCopy.ATOM_SHELL_INTERNAL_RUN_AS_NODE;
-            const child = _cp.spawn(wscriptExe, vbsArgs, {
-                detached: true,
-                stdio: 'ignore',
-                windowsHide: true,
-                cwd: localAppData,
-                env: envCopy
-            });
-            if (child && typeof child.unref === 'function') child.unref();
-            _watchdogSpawned = true;
-            _appendHookLog(guardDir, 'Watchdog armed (pid=' + process.pid + ', silent=' + isSilentMode + ', relaunch=' + shouldAutoRelaunch + ')');
-            console.log('[AutoUpdater][TW-Guard] Post-update localization watchdog armed (relaunch=' + shouldAutoRelaunch + ', silent=' + isSilentMode + ')');
-            return true;
-        }
-        const _au = _getAutoUpdaterObj();
-        if (_au && typeof _au.quitAndInstall === 'function') {
-            const _origQuitAndInstall = _au.quitAndInstall.bind(_au);
-            _au.quitAndInstall = function (isSilent, isForceRunAfter) {
-                const silentFlag = Boolean(isSilent);
-                const shouldAutoRelaunch = !silentFlag || Boolean(isForceRunAfter);
-                const effectiveForceRun = (silentFlag && isForceRunAfter) ? false : isForceRunAfter;
-                let spawned = false;
-                try {
-                    spawned = _spawnLocalizationUpdateWatchdog(silentFlag, shouldAutoRelaunch);
-                } catch (_e) {}
-                const res = _origQuitAndInstall(isSilent, effectiveForceRun);
-                try {
-                    if (spawned && !_au.quitAndInstallCalled) {
-                        _watchdogSpawned = false;
-                    }
-                } catch (_e) {}
-                return res;
-            };
-            if (typeof _au.install === 'function') {
-                const _origInstall = _au.install.bind(_au);
-                _au.install = function (isSilent, isForceRunAfter) {
-                    const silentFlag = Boolean(isSilent);
-                    const shouldAutoRelaunch = !silentFlag || Boolean(isForceRunAfter);
-                    const effectiveForceRun = (silentFlag && isForceRunAfter) ? false : isForceRunAfter;
-                    if (!_watchdogSpawned) {
-                        try {
-                            _spawnLocalizationUpdateWatchdog(silentFlag, shouldAutoRelaunch);
-                        } catch (_e) {}
-                    }
-                    const ok = _origInstall(isSilent, effectiveForceRun);
-                    if (!ok && !_au.quitAndInstallCalled) {
-                        _watchdogSpawned = false;
-                    }
-                    return ok;
-                };
-            }
-        }
-    } catch (_err) {}
-})();
-/* --- ANTIGRAVITY UPDATE AUTO-DETECT HOOK END --- */`;
-        replacements['dist/updater.js'] = updaterContent.trimEnd() + "\n" + updaterHookBody + "\n";
-        console.log(msg(`[修改] updater.js 更新自動偵測 Hook 與對話框中文化完成！`, `[修改] updater.js 更新自动检测 Hook 与对话框汉化完成！`));
+        console.log(msg(`[修改] updater.js 更新對話框與選單中文化完成！`, `[修改] updater.js 更新对话框与菜单汉化完成！`));
     }
 
     if (extracted['dist/main.js']) {
@@ -4763,7 +4600,7 @@ function _trIpcNotif(opts) {
     try {
         surgicalPatchAsar(sourceAsarPath, tempAsarPath, replacements);
         const installDirFromRes = path.dirname(resourcesDir);
-        const maxRenameTries = IS_AUTO_MODE ? 5 : (IS_TAKEOVER_POST_UPDATE ? 15 : 5);
+        const maxRenameTries = 5;
         let renamed = false;
         let lastRenameErr = null;
         for (let attempt = 1; attempt <= maxRenameTries; attempt++) {
@@ -4777,9 +4614,6 @@ function _trIpcNotif(opts) {
                 if (!isLockErr || attempt === maxRenameTries) {
                     break;
                 }
-                if (IS_TAKEOVER_POST_UPDATE) {
-                    closeAntigravityProcesses({ installDir: installDirFromRes, waitForExitMs: 5000 });
-                }
                 sleepMs(400);
             }
         }
@@ -4788,12 +4622,7 @@ function _trIpcNotif(opts) {
             if (!isLockErr) {
                 throw lastRenameErr;
             }
-            if (IS_AUTO_MODE || IS_TAKEOVER_POST_UPDATE) {
-                throw new Error(msg(
-                    `目標 app.asar 正被鎖定 (${lastRenameErr.code})，自動或更新接管模式禁止熱覆寫，已安全取消。`,
-                    `目标 app.asar 正被锁定 (${lastRenameErr.code})，自动或更新接管模式禁止热覆盖，已安全取消。`
-                ));
-            }
+
             fs.copyFileSync(tempAsarPath, asarPath);
             try { fs.unlinkSync(tempAsarPath); } catch (_) {}
             hotOverwritten = true;
@@ -4825,11 +4654,6 @@ function _trIpcNotif(opts) {
 function restore20(resourcesDir) {
     const asarPath = path.join(resourcesDir, "app.asar");
     const bakPath = path.join(resourcesDir, "app.asar.bak");
-
-    if (IS_AUTO_MODE && checkIfAppIsRunning(path.dirname(resourcesDir))) {
-        console.log(msg("[跳過] 自動模式下偵測到 Antigravity 正在運行，取消還原操作。", "[跳过] 自动模式下检测到 Antigravity 正在运行，取消还原操作。"));
-        return false;
-    }
 
     const asarStatus = inspectAsarStatus(asarPath);
     if (asarStatus.valid && !asarStatus.isLocalized && !asarStatus.hasUpdaterHook) {
@@ -4897,7 +4721,7 @@ function restore20(resourcesDir) {
                         fs.renameSync(tempAsarPath, asarPath);
                     } catch (renameErr) {
                         const isLockErr = renameErr && (renameErr.code === 'EPERM' || renameErr.code === 'EBUSY' || renameErr.code === 'EACCES');
-                        if (!isLockErr || IS_AUTO_MODE) throw renameErr;
+                        if (!isLockErr) throw renameErr;
                         fs.copyFileSync(tempAsarPath, asarPath);
                         try { fs.unlinkSync(tempAsarPath); } catch (_) {}
                     }
@@ -4924,7 +4748,7 @@ function restore20(resourcesDir) {
             fs.renameSync(bakPath, asarPath);
         } catch (renameErr) {
             const isLockErr = renameErr && (renameErr.code === 'EPERM' || renameErr.code === 'EBUSY' || renameErr.code === 'EACCES');
-            if (!isLockErr || IS_AUTO_MODE) {
+            if (!isLockErr) {
                 throw renameErr;
             }
             fs.copyFileSync(bakPath, asarPath);
@@ -4943,1082 +4767,13 @@ function restore20(resourcesDir) {
     return true;
 }
 
-function buildLaunchGuiVbs() {
-    const lines = [
-        'Option Explicit',
-        'On Error Resume Next',
-        'Dim exePath, workDir, cmdLine, launched',
-        'launched = False',
-        'If WScript.Arguments.Count < 1 Then WScript.Quit 1',
-        'exePath = WScript.Arguments(0)',
-        'If WScript.Arguments.Count >= 2 Then',
-        '    workDir = WScript.Arguments(1)',
-        'Else',
-        '    workDir = CreateObject("Scripting.FileSystemObject").GetParentFolderName(exePath)',
-        'End If',
-        'cmdLine = """" & exePath & """"',
-        'Dim procClass, newPid, ret',
-        'Set procClass = GetObject("winmgmts:\\\\.\\root\\cimv2:Win32_Process")',
-        'If Err.Number = 0 And Not (procClass Is Nothing) Then',
-        '    ret = procClass.Create(cmdLine, workDir, Null, newPid)',
-        '    If Err.Number = 0 And ret = 0 Then launched = True',
-        'End If',
-        'Err.Clear',
-        'If Not launched Then',
-        '    Dim shApp',
-        '    Set shApp = CreateObject("Shell.Application")',
-        '    shApp.ShellExecute exePath, "", workDir, "open", 1',
-        '    If Err.Number = 0 Then launched = True',
-        'End If',
-        'If launched Then',
-        '    WScript.Quit 0',
-        'Else',
-        '    WScript.Quit 1',
-        'End If'
-    ];
-    return lines.join('\r\n') + '\r\n';
-}
-
-function buildUpdateWatchdogVbs() {
-    const lines = [
-        'Option Explicit',
-        'On Error Resume Next',
-        'Dim fso, sh, guardDir, lockPath, lockStream, logPath',
-        'Set fso = CreateObject("Scripting.FileSystemObject")',
-        'Set sh = CreateObject("WScript.Shell")',
-        'guardDir = fso.GetParentFolderName(WScript.ScriptFullName)',
-        'logPath = guardDir & "\\guard.log"',
-        'lockPath = guardDir & "\\watchdog.lock"',
-        'Set lockStream = fso.OpenTextFile(lockPath, 2, True)',
-        'If Err.Number <> 0 Then',
-        '    WScript.Quit 0',
-        'End If',
-        'Err.Clear',
-        '',
-        'Sub WriteWatchdogLog(text)',
-        '    On Error Resume Next',
-        '    Dim ts, ls, fInfo, lineStr, hasNonAscii, idx, chCode',
-        '    If fso.FileExists(logPath) Then',
-        '        Set fInfo = fso.GetFile(logPath)',
-        '        If Err.Number = 0 And fInfo.Size > 262144 Then',
-        '            fso.CopyFile logPath, logPath & ".old", True',
-        '            Set ls = fso.OpenTextFile(logPath, 2, True)',
-        '            If Err.Number = 0 Then ls.Close',
-        '        End If',
-        '        Err.Clear',
-        '    End If',
-        '    ts = Year(Now) & "-" & Right("0" & Month(Now), 2) & "-" & Right("0" & Day(Now), 2) & " " & Right("0" & Hour(Now), 2) & ":" & Right("0" & Minute(Now), 2) & ":" & Right("0" & Second(Now), 2)',
-        '    lineStr = "[" & ts & "] [WATCHDOG] " & text',
-        '    hasNonAscii = False',
-        '    For idx = 1 To Len(lineStr)',
-        '        chCode = AscW(Mid(lineStr, idx, 1))',
-        '        If chCode < 0 Or chCode > 127 Then',
-        '            hasNonAscii = True',
-        '            Exit For',
-        '        End If',
-        '    Next',
-        '    If Not hasNonAscii Then',
-        '        Set ls = fso.OpenTextFile(logPath, 8, True)',
-        '        If Err.Number = 0 Then',
-        '            ls.WriteLine lineStr',
-        '            ls.Close',
-        '        End If',
-        '    Else',
-        '        Dim stm, existingTxt',
-        '        existingTxt = ""',
-        '        If fso.FileExists(logPath) Then',
-        '            Set stm = CreateObject("ADODB.Stream")',
-        '            stm.Type = 2',
-        '            stm.Charset = "utf-8"',
-        '            stm.Open',
-        '            stm.LoadFromFile logPath',
-        '            If Err.Number = 0 And Not stm.EOS Then existingTxt = stm.ReadText(-1)',
-        '            stm.Close',
-        '            Err.Clear',
-        '        End If',
-        '        Set stm = CreateObject("ADODB.Stream")',
-        '        stm.Type = 2',
-        '        stm.Charset = "utf-8"',
-        '        stm.Open',
-        '        If existingTxt <> "" Then stm.WriteText existingTxt',
-        '        stm.WriteText lineStr & vbCrLf',
-        '        stm.SaveToFile logPath, 2',
-        '        stm.Close',
-        '    End If',
-        '    Err.Clear',
-        'End Sub',
-        '',
-        'Function GetAsarStamp(targetAsar)',
-        '    On Error Resume Next',
-        '    GetAsarStamp = ""',
-        '    If Not fso.FileExists(targetAsar) Then Exit Function',
-        '    Dim f',
-        '    Set f = fso.GetFile(targetAsar)',
-        '    If Err.Number = 0 And Not (f Is Nothing) Then',
-        '        GetAsarStamp = CStr(f.Size) & "_" & CStr(f.DateLastModified)',
-        '    End If',
-        '    Err.Clear',
-        'End Function',
-        '',
-        'Function ReadFirstLineAuto(filePath)',
-        '    On Error Resume Next',
-        '    ReadFirstLineAuto = ""',
-        '    If Not fso.FileExists(filePath) Then Exit Function',
-        '    Dim bin, bytes, b1, b2, s, txt',
-        '    Set bin = CreateObject("ADODB.Stream")',
-        '    bin.Type = 1',
-        '    bin.Open',
-        '    bin.LoadFromFile filePath',
-        '    If Err.Number = 0 And Not bin.EOS Then',
-        '        bytes = bin.Read(2)',
-        '        b1 = AscB(MidB(bytes, 1, 1))',
-        '        If LenB(bytes) >= 2 Then b2 = AscB(MidB(bytes, 2, 1)) Else b2 = 0',
-        '        bin.Close',
-        '        If b1 = &HFF And b2 = &HFE Then',
-        '            Set s = fso.OpenTextFile(filePath, 1, False, -1)',
-        '            If Err.Number = 0 And Not s.AtEndOfStream Then ReadFirstLineAuto = Trim(s.ReadLine)',
-        '            If Err.Number = 0 Then s.Close',
-        '        Else',
-        '            Set txt = CreateObject("ADODB.Stream")',
-        '            txt.Type = 2',
-        '            txt.Charset = "utf-8"',
-        '            txt.Open',
-        '            txt.LoadFromFile filePath',
-        '            If Err.Number = 0 And Not txt.EOS Then',
-        '                ReadFirstLineAuto = Trim(Split(Replace(txt.ReadText(-2), vbCr, ""), vbLf)(0))',
-        '            End If',
-        '            If Err.Number = 0 Then txt.Close',
-        '        End If',
-        '    Else',
-        '        Err.Clear',
-        '        Set s = fso.OpenTextFile(filePath, 1, False)',
-        '        If Err.Number = 0 And Not s.AtEndOfStream Then ReadFirstLineAuto = Trim(s.ReadLine)',
-        '        If Err.Number = 0 Then s.Close',
-        '    End If',
-        '    Err.Clear',
-        'End Function',
-        '',
-        'Dim installDir, oldPid, relaunchFlag, cfgDirPath',
-        'installDir = ""',
-        'oldPid = 0',
-        'relaunchFlag = "0"',
-        'If WScript.Arguments.Count >= 1 Then installDir = WScript.Arguments(0)',
-        'If WScript.Arguments.Count >= 2 Then',
-        '    If IsNumeric(WScript.Arguments(1)) Then oldPid = CLng(WScript.Arguments(1))',
-        'End If',
-        'If WScript.Arguments.Count >= 3 Then relaunchFlag = WScript.Arguments(2)',
-        'If installDir = "" Then',
-        '    cfgDirPath = guardDir & "\\install_dir.txt"',
-        '    installDir = ReadFirstLineAuto(cfgDirPath)',
-        'End If',
-        'If installDir = "" Or Not fso.FileExists(installDir & "\\Antigravity.exe") Then',
-        '    If fso.FileExists(sh.ExpandEnvironmentStrings("%LOCALAPPDATA%") & "\\Programs\\antigravity\\Antigravity.exe") Then',
-        '        installDir = sh.ExpandEnvironmentStrings("%LOCALAPPDATA%") & "\\Programs\\antigravity"',
-        '    ElseIf fso.FileExists(sh.ExpandEnvironmentStrings("%ProgramFiles%") & "\\Antigravity\\Antigravity.exe") Then',
-        '        installDir = sh.ExpandEnvironmentStrings("%ProgramFiles%") & "\\Antigravity"',
-        '    ElseIf fso.FileExists(sh.ExpandEnvironmentStrings("%ProgramFiles(x86)%") & "\\Antigravity\\Antigravity.exe") Then',
-        '        installDir = sh.ExpandEnvironmentStrings("%ProgramFiles(x86)%") & "\\Antigravity"',
-        '    ElseIf installDir = "" Then',
-        '        installDir = sh.ExpandEnvironmentStrings("%LOCALAPPDATA%") & "\\Programs\\antigravity"',
-        '    End If',
-        'End If',
-        'Do While Right(installDir, 1) = "\\" Or Right(installDir, 1) = "/"',
-        '    installDir = Left(installDir, Len(installDir) - 1)',
-        'Loop',
-        '',
-        'Dim asarPath, preAsarStamp',
-        'asarPath = installDir & "\\resources\\app.asar"',
-        'preAsarStamp = GetAsarStamp(asarPath)',
-        '',
-        'Dim wmi',
-        'Set wmi = GetObject("winmgmts:\\\\.\\root\\cimv2")',
-        'If Err.Number <> 0 Then',
-        '    WriteWatchdogLog "Abort: failed to connect WMI."',
-        '    lockStream.Close',
-        '    WScript.Quit 0',
-        'End If',
-        'Err.Clear',
-        '',
-        'Function IsPidAlive(pid)',
-        '    IsPidAlive = False',
-        '    If pid <= 0 Then Exit Function',
-        '    Dim col, item',
-        '    Err.Clear',
-        '    Set col = wmi.ExecQuery("SELECT ProcessId FROM Win32_Process WHERE ProcessId=" & pid)',
-        '    If Err.Number = 0 Then',
-        '        For Each item In col',
-        '            IsPidAlive = True',
-        '            Exit For',
-        '        Next',
-        '    End If',
-        '    Err.Clear',
-        'End Function',
-        '',
-        'Function IsProcessRunning(exeName)',
-        '    IsProcessRunning = False',
-        '    Dim col, item',
-        '    Err.Clear',
-        '    Set col = wmi.ExecQuery("SELECT ProcessId FROM Win32_Process WHERE Name=\'" & exeName & "\'")',
-        '    If Err.Number = 0 Then',
-        '        For Each item In col',
-        '            IsProcessRunning = True',
-        '            Exit For',
-        '        Next',
-        '    End If',
-        '    Err.Clear',
-        'End Function',
-        '',
-        'Function IsLocalizationScriptCmd(cmdVal)',
-        '    IsLocalizationScriptCmd = False',
-        '    If IsNull(cmdVal) Then Exit Function',
-        '    If InStr(1, LCase(CStr(cmdVal)), "localization_engine.js", 1) > 0 Then',
-        '        IsLocalizationScriptCmd = True',
-        '    End If',
-        'End Function',
-        '',
-        'Function HasAppRunningInDir(targetDir)',
-        '    HasAppRunningInDir = False',
-        '    Dim col, item, normDir, normExe, normCmd',
-        '    normDir = LCase(Trim(targetDir))',
-        '    Do While Right(normDir, 1) = "\\" Or Right(normDir, 1) = "/"',
-        '        normDir = Left(normDir, Len(normDir) - 1)',
-        '    Loop',
-        '    Err.Clear',
-        '    Set col = wmi.ExecQuery("SELECT ProcessId, ExecutablePath, CommandLine FROM Win32_Process WHERE Name=\'Antigravity.exe\'")',
-        '    If Err.Number = 0 Then',
-        '        For Each item In col',
-        '            If Not IsLocalizationScriptCmd(item.CommandLine) Then',
-        '                If IsNull(item.ExecutablePath) Then normExe = "" Else normExe = LCase(CStr(item.ExecutablePath))',
-        '                If IsNull(item.CommandLine) Then normCmd = "" Else normCmd = LCase(CStr(item.CommandLine))',
-        '                If normDir = "" Then',
-        '                    HasAppRunningInDir = True',
-        '                    Exit For',
-        '                ElseIf normExe = normDir & "\\antigravity.exe" Or Left(normExe, Len(normDir) + 1) = normDir & "\\" Then',
-        '                    HasAppRunningInDir = True',
-        '                    Exit For',
-        '                ElseIf normExe = "" And (InStr(1, normCmd, normDir, 1) > 0 Or InStr(1, normCmd, "--updated", 1) > 0) Then',
-        '                    HasAppRunningInDir = True',
-        '                    Exit For',
-        '                End If',
-        '            End If',
-        '        Next',
-        '    End If',
-        '    Err.Clear',
-        'End Function',
-        '',
-        'Function HasUpdatedAppInDir(targetDir, prevPid)',
-        '    HasUpdatedAppInDir = False',
-        '    Dim col, item, normDir, normExe, normCmd',
-        '    normDir = LCase(Trim(targetDir))',
-        '    Do While Right(normDir, 1) = "\\" Or Right(normDir, 1) = "/"',
-        '        normDir = Left(normDir, Len(normDir) - 1)',
-        '    Loop',
-        '    Err.Clear',
-        '    Set col = wmi.ExecQuery("SELECT ProcessId, ExecutablePath, CommandLine FROM Win32_Process WHERE Name=\'Antigravity.exe\'")',
-        '    If Err.Number = 0 Then',
-        '        For Each item In col',
-        '            If CLng(item.ProcessId) <> prevPid And Not IsLocalizationScriptCmd(item.CommandLine) Then',
-        '                If IsNull(item.ExecutablePath) Then normExe = "" Else normExe = LCase(CStr(item.ExecutablePath))',
-        '                If IsNull(item.CommandLine) Then normCmd = "" Else normCmd = LCase(CStr(item.CommandLine))',
-        '                If (normExe = "" Or normExe = normDir & "\\antigravity.exe" Or Left(normExe, Len(normDir) + 1) = normDir & "\\") And InStr(1, normCmd, "--updated", 1) > 0 Then',
-        '                    HasUpdatedAppInDir = True',
-        '                    Exit For',
-        '                End If',
-        '            End If',
-        '        Next',
-        '    End If',
-        '    Err.Clear',
-        'End Function',
-        '',
-        'Function IsInstallerRunning()',
-        '    IsInstallerRunning = IsProcessRunning("Antigravity-x64.exe") Or IsProcessRunning("Antigravity-arm64.exe") Or IsProcessRunning("Uninstall Antigravity.exe")',
-        '    If IsInstallerRunning Then Exit Function',
-        '    Dim col, item, ep, cl',
-        '    Err.Clear',
-        '    Set col = wmi.ExecQuery("SELECT ProcessId, CommandLine FROM Win32_Process WHERE ExecutablePath LIKE \'%antigravity-updater%\'")',
-        '    If Err.Number = 0 Then',
-        '        For Each item In col',
-        '            If Not IsLocalizationScriptCmd(item.CommandLine) Then',
-        '                IsInstallerRunning = True',
-        '                Exit Function',
-        '            End If',
-        '        Next',
-        '    End If',
-        '    Err.Clear',
-        '    Set col = wmi.ExecQuery("SELECT ProcessId, CommandLine FROM Win32_Process WHERE Name LIKE \'Antigravity-%.exe\' OR Name LIKE \'AntigravitySetup%.exe\'")',
-        '    If Err.Number = 0 Then',
-        '        For Each item In col',
-        '            If Not IsLocalizationScriptCmd(item.CommandLine) Then',
-        '                IsInstallerRunning = True',
-        '                Exit Function',
-        '            End If',
-        '        Next',
-        '    End If',
-        '    Err.Clear',
-        '    Set col = wmi.ExecQuery("SELECT ProcessId, ExecutablePath, CommandLine FROM Win32_Process WHERE Name=\'elevate.exe\'")',
-        '    If Err.Number = 0 Then',
-        '        For Each item In col',
-        '            If IsNull(item.ExecutablePath) Then ep = "" Else ep = LCase(CStr(item.ExecutablePath))',
-        '            If IsNull(item.CommandLine) Then cl = "" Else cl = LCase(CStr(item.CommandLine))',
-        '            If InStr(1, ep, "antigravity", 1) > 0 Or InStr(1, cl, "antigravity", 1) > 0 Then',
-        '                IsInstallerRunning = True',
-        '                Exit Function',
-        '            End If',
-        '        Next',
-        '    End If',
-        '    Err.Clear',
-        '    Set col = wmi.ExecQuery("SELECT ProcessId, ExecutablePath, CommandLine FROM Win32_Process WHERE Name LIKE \'old-uninstaller%.exe\' OR Name LIKE \'Au_%.exe\' OR Name LIKE \'Un_%.exe\'")',
-        '    If Err.Number = 0 Then',
-        '        For Each item In col',
-        '            If IsNull(item.ExecutablePath) Then ep = "" Else ep = LCase(CStr(item.ExecutablePath))',
-        '            If IsNull(item.CommandLine) Then cl = "" Else cl = LCase(CStr(item.CommandLine))',
-        '            If InStr(1, ep, "antigravity", 1) > 0 Or InStr(1, cl, "keep_app_data", 1) > 0 Or InStr(1, cl, "antigravity", 1) > 0 Then',
-        '                IsInstallerRunning = True',
-        '                Exit Function',
-        '            End If',
-        '        Next',
-        '    End If',
-        '    Err.Clear',
-        'End Function',
-        '',
-        'WriteWatchdogLog "Started: oldPid=" & oldPid & " relaunch=" & relaunchFlag & " dir=" & installDir',
-        '',
-        'Dim i, sawInstaller, stillAlive',
-        'sawInstaller = False',
-        'stillAlive = False',
-        'If oldPid > 0 Then',
-        '    For i = 1 To 240',
-        '        If IsInstallerRunning() Then sawInstaller = True',
-        '        If Not IsPidAlive(oldPid) Then Exit For',
-        '        WScript.Sleep 500',
-        '    Next',
-        '    If IsPidAlive(oldPid) Then stillAlive = True',
-        'End If',
-        'If stillAlive Then',
-        '    WriteWatchdogLog "Abort: oldPid=" & oldPid & " still alive after 120s."',
-        '    lockStream.Close',
-        '    WScript.Quit 0',
-        'End If',
-        '',
-        'If Not sawInstaller Then',
-        '    For i = 1 To 90',
-        '        If IsInstallerRunning() Then',
-        '            sawInstaller = True',
-        '            Exit For',
-        '        End If',
-        '        If HasUpdatedAppInDir(installDir, oldPid) Then',
-        '            sawInstaller = True',
-        '            Exit For',
-        '        End If',
-        '        If preAsarStamp <> "" And GetAsarStamp(asarPath) <> preAsarStamp Then',
-        '            sawInstaller = True',
-        '            Exit For',
-        '        End If',
-        '        WScript.Sleep 500',
-        '    Next',
-        'End If',
-        '',
-        'For i = 1 To 600',
-        '    If Not IsInstallerRunning() Then',
-        '        WScript.Sleep 350',
-        '        If Not IsInstallerRunning() Then Exit For',
-        '    End If',
-        '    WScript.Sleep 500',
-        'Next',
-        '',
-        'If Not HasAppRunningInDir(installDir) Then',
-        '    For i = 1 To 6',
-        '        WScript.Sleep 250',
-        '        If HasAppRunningInDir(installDir) Or IsInstallerRunning() Then Exit For',
-        '    Next',
-        'End If',
-        '',
-        'Dim exePath, enginePath, launchVbsPath, sysRoot, wscriptExe',
-        'exePath = installDir & "\\Antigravity.exe"',
-        'enginePath = guardDir & "\\localization_engine.js"',
-        'launchVbsPath = guardDir & "\\launch_gui.vbs"',
-        'sysRoot = sh.ExpandEnvironmentStrings("%SystemRoot%")',
-        'If sysRoot = "" Or sysRoot = "%SystemRoot%" Then sysRoot = "C:\\Windows"',
-        'wscriptExe = sysRoot & "\\System32\\wscript.exe"',
-        'If Not fso.FileExists(wscriptExe) Then wscriptExe = "wscript.exe"',
-        '',
-        'If Not fso.FileExists(enginePath) Then',
-        '    WriteWatchdogLog "Abort: missing enginePath=" & enginePath',
-        '    lockStream.Close',
-        '    WScript.Quit 0',
-        'End If',
-        '',
-        'Dim langArg, langModePath, langModeVal',
-        'langArg = ""',
-        'langModePath = guardDir & "\\lang_mode.txt"',
-        'langModeVal = LCase(ReadFirstLineAuto(langModePath))',
-        'If langModeVal = "tw" Then',
-        '    langArg = " --tw"',
-        'ElseIf langModeVal = "cn" Then',
-        '    langArg = " --cn"',
-        'End If',
-        '',
-        'Function FindNodeExe()',
-        '    FindNodeExe = ""',
-        '    Dim c1, c2, c3',
-        '    c1 = sh.ExpandEnvironmentStrings("%ProgramFiles%") & "\\nodejs\\node.exe"',
-        '    c2 = sh.ExpandEnvironmentStrings("%ProgramFiles(x86)%") & "\\nodejs\\node.exe"',
-        '    c3 = sh.ExpandEnvironmentStrings("%LOCALAPPDATA%") & "\\Programs\\nodejs\\node.exe"',
-        '    If fso.FileExists(c1) Then',
-        '        FindNodeExe = c1',
-        '    ElseIf fso.FileExists(c2) Then',
-        '        FindNodeExe = c2',
-        '    ElseIf fso.FileExists(c3) Then',
-        '        FindNodeExe = c3',
-        '    End If',
-        'End Function',
-        '',
-        'Function RunEngineCmd(useNode, engineArgs)',
-        '    On Error Resume Next',
-        '    Dim rc, cmdLine',
-        '    RunEngineCmd = -999',
-        '    If useNode Then',
-        '        Dim ne',
-        '        ne = FindNodeExe()',
-        '        If ne = "" Then Exit Function',
-        '        Call sh.Environment("PROCESS").Remove("ELECTRON_RUN_AS_NODE")',
-        '        cmdLine = """" & ne & """ """ & enginePath & """" & engineArgs',
-        '    Else',
-        '        sh.Environment("PROCESS")("ELECTRON_RUN_AS_NODE") = "1"',
-        '        cmdLine = """" & exePath & """ """ & enginePath & """" & engineArgs',
-        '    End If',
-        '    Err.Clear',
-        '    rc = -999',
-        '    rc = sh.Run(cmdLine, 0, True)',
-        '    If Err.Number <> 0 Then',
-        '        rc = -999',
-        '        Err.Clear',
-        '    End If',
-        '    Call sh.Environment("PROCESS").Remove("ELECTRON_RUN_AS_NODE")',
-        '    RunEngineCmd = rc',
-        'End Function',
-        '',
-        'Function RunCheckWithFallback(engineArgs)',
-        '    Dim rc',
-        '    rc = RunEngineCmd(False, engineArgs)',
-        '    If rc <> 0 And rc <> 10 Then',
-        '        Dim rcNode',
-        '        rcNode = RunEngineCmd(True, engineArgs)',
-        '        If rcNode = 0 Or rcNode = 10 Then rc = rcNode',
-        '    End If',
-        '    RunCheckWithFallback = rc',
-        'End Function',
-        '',
-        'Function RunPatchWithFallback(engineArgs)',
-        '    Dim rc',
-        '    rc = RunEngineCmd(False, engineArgs)',
-        '    If rc <> 0 Then',
-        '        Dim rcNode',
-        '        rcNode = RunEngineCmd(True, engineArgs)',
-        '        If rcNode = 0 Then rc = rcNode',
-        '    End If',
-        '    RunPatchWithFallback = rc',
-        'End Function',
-        '',
-        'Dim checkArgs, patchArgs, rcCheck, rcPatch, attempt, totalTicks, didTakeover, needRelaunch, completed, didPatch, unchangedWaits',
-        'didTakeover = False',
-        'needRelaunch = (relaunchFlag = "1")',
-        'completed = False',
-        'didPatch = False',
-        'unchangedWaits = 0',
-        'attempt = 0',
-        'totalTicks = 0',
-        '',
-        'Do While attempt < 15 And totalTicks < 45',
-        '    totalTicks = totalTicks + 1',
-        '    If IsInstallerRunning() Then',
-        '        sawInstaller = True',
-        '        WriteWatchdogLog "Tick " & totalTicks & ": installer still active; waiting."',
-        '        WScript.Sleep 1500',
-        '    ElseIf Not fso.FileExists(exePath) Then',
-        '        attempt = attempt + 1',
-        '        WriteWatchdogLog "Attempt " & attempt & ": waiting for Antigravity.exe to appear."',
-        '        WScript.Sleep 1500',
-        '    Else',
-        '        checkArgs = langArg & " --check-patch-needed --install-dir """ & installDir & """"',
-        '        patchArgs = langArg & " --brand-title english --takeover-post-update --no-guard --quiet --install-dir """ & installDir & """"',
-        '        rcCheck = RunCheckWithFallback(checkArgs)',
-        '',
-        '        If rcCheck = 0 Then',
-        '            If Not didPatch And preAsarStamp <> "" And GetAsarStamp(asarPath) = preAsarStamp And unchangedWaits < 20 Then',
-        '                unchangedWaits = unchangedWaits + 1',
-        '                WriteWatchdogLog "Wait " & unchangedWaits & ": ASAR unchanged since pre-update; waiting for installer."',
-        '                WScript.Sleep 1500',
-        '            ElseIf IsInstallerRunning() Then',
-        '                sawInstaller = True',
-        '                WriteWatchdogLog "Tick " & totalTicks & ": installer became active after check; waiting."',
-        '                WScript.Sleep 1500',
-        '            Else',
-        '                attempt = attempt + 1',
-        '                If (needRelaunch Or didTakeover) And Not HasAppRunningInDir(installDir) Then',
-        '                    Dim rcLaunch, launchedOk, shellApp',
-        '                    launchedOk = False',
-        '                    If fso.FileExists(launchVbsPath) Then',
-        '                        Err.Clear',
-        '                        rcLaunch = sh.Run("""" & wscriptExe & """ //B //Nologo """ & launchVbsPath & """ """ & exePath & """ """ & installDir & """", 0, True)',
-        '                        If Err.Number = 0 And rcLaunch = 0 Then launchedOk = True',
-        '                        Err.Clear',
-        '                    End If',
-        '                    If Not launchedOk Then',
-        '                        Err.Clear',
-        '                        Set shellApp = CreateObject("Shell.Application")',
-        '                        If Err.Number = 0 Then',
-        '                            shellApp.ShellExecute exePath, "", installDir, "open", 1',
-        '                            If Err.Number = 0 Then launchedOk = True',
-        '                        End If',
-        '                        Err.Clear',
-        '                    End If',
-        '                    If launchedOk Then',
-        '                        WriteWatchdogLog "Verified localized on attempt " & attempt & "; launched Antigravity GUI."',
-        '                    Else',
-        '                        WriteWatchdogLog "Verified localized on attempt " & attempt & "; failed to launch Antigravity GUI."',
-        '                    End If',
-        '                Else',
-        '                    WriteWatchdogLog "Verified localized on attempt " & attempt & "; already running or no launch needed."',
-        '                End If',
-        '                WScript.Sleep 1500',
-        '                rcCheck = RunCheckWithFallback(checkArgs)',
-        '                If rcCheck = 0 And Not IsInstallerRunning() Then',
-        '                    completed = True',
-        '                    Exit Do',
-        '                End If',
-        '                WriteWatchdogLog "Post-launch verification detected reversion or active installer; retrying localization."',
-        '            End If',
-        '        ElseIf rcCheck = 10 Then',
-        '            attempt = attempt + 1',
-        '            If HasAppRunningInDir(installDir) Then',
-        '                didTakeover = True',
-        '                needRelaunch = True',
-        '                WriteWatchdogLog "Attempt " & attempt & ": unlocalized app running after update; taking over (--takeover-post-update)."',
-        '            Else',
-        '                WriteWatchdogLog "Attempt " & attempt & ": unlocalized ASAR detected; applying localization."',
-        '            End If',
-        '            rcPatch = RunPatchWithFallback(patchArgs)',
-        '            If rcPatch <> 0 Then',
-        '                WriteWatchdogLog "Attempt " & attempt & ": patch returned rc=" & rcPatch & "; retrying."',
-        '                WScript.Sleep 1500',
-        '            Else',
-        '                didPatch = True',
-        '                WScript.Sleep 400',
-        '            End If',
-        '        Else',
-        '            attempt = attempt + 1',
-        '            WriteWatchdogLog "Attempt " & attempt & ": ASAR not ready (rc=" & rcCheck & "); retrying."',
-        '            WScript.Sleep 1500',
-        '        End If',
-        '    End If',
-        'Loop',
-        '',
-        'If Not completed Then',
-        '    WriteWatchdogLog "Finished " & attempt & " attempts (" & totalTicks & " ticks) without complete verification."',
-        'End If',
-        '',
-        'Call sh.Environment("PROCESS").Remove("ELECTRON_RUN_AS_NODE")',
-        'lockStream.Close'
-    ];
-    return lines.join('\r\n') + '\r\n';
-}
-
-function buildGuardVbs() {
-    const lines = [
-        'Option Explicit',
-        'On Error Resume Next',
-        'Dim fso, sh, guardDir, watchLockPath, watchTest, lockPath, lockStream',
-        'Set fso = CreateObject("Scripting.FileSystemObject")',
-        'Set sh = CreateObject("WScript.Shell")',
-        'guardDir = fso.GetParentFolderName(WScript.ScriptFullName)',
-        '',
-        'watchLockPath = guardDir & "\\watchdog.lock"',
-        'If fso.FileExists(watchLockPath) Then',
-        '    Set watchTest = fso.OpenTextFile(watchLockPath, 2, True)',
-        '    If Err.Number <> 0 Then',
-        '        WScript.Quit 0',
-        '    End If',
-        '    watchTest.Close',
-        '    Err.Clear',
-        'End If',
-        '',
-        'Dim wmi, col, item, cmdVal, epVal',
-        'Set wmi = GetObject("winmgmts:\\\\.\\root\\cimv2")',
-        'If Err.Number = 0 Then',
-        '    Set col = wmi.ExecQuery("SELECT ProcessId, CommandLine FROM Win32_Process WHERE Name=\'Antigravity.exe\'")',
-        '    If Err.Number = 0 Then',
-        '        For Each item In col',
-        '            If IsNull(item.CommandLine) Then cmdVal = "" Else cmdVal = LCase(CStr(item.CommandLine))',
-        '            If InStr(1, cmdVal, "localization_engine.js", 1) = 0 Then',
-        '                WScript.Quit 0',
-        '            End If',
-        '        Next',
-        '    End If',
-        '    Err.Clear',
-        '    Set col = wmi.ExecQuery("SELECT ProcessId FROM Win32_Process WHERE Name=\'Uninstall Antigravity.exe\'")',
-        '    If Err.Number = 0 Then',
-        '        For Each item In col',
-        '            WScript.Quit 0',
-        '        Next',
-        '    End If',
-        '    Err.Clear',
-        '    Set col = wmi.ExecQuery("SELECT ProcessId, CommandLine FROM Win32_Process WHERE ExecutablePath LIKE \'%antigravity-updater%\' OR Name LIKE \'Antigravity-%.exe\' OR Name LIKE \'AntigravitySetup%.exe\'")',
-        '    If Err.Number = 0 Then',
-        '        For Each item In col',
-        '            If IsNull(item.CommandLine) Then cmdVal = "" Else cmdVal = LCase(CStr(item.CommandLine))',
-        '            If InStr(1, cmdVal, "localization_engine.js", 1) = 0 Then',
-        '                WScript.Quit 0',
-        '            End If',
-        '        Next',
-        '    End If',
-        '    Err.Clear',
-        '    Set col = wmi.ExecQuery("SELECT ProcessId, ExecutablePath, CommandLine FROM Win32_Process WHERE Name=\'elevate.exe\'")',
-        '    If Err.Number = 0 Then',
-        '        For Each item In col',
-        '            If IsNull(item.ExecutablePath) Then epVal = "" Else epVal = LCase(CStr(item.ExecutablePath))',
-        '            If IsNull(item.CommandLine) Then cmdVal = "" Else cmdVal = LCase(CStr(item.CommandLine))',
-        '            If InStr(1, epVal, "antigravity", 1) > 0 Or InStr(1, cmdVal, "antigravity", 1) > 0 Then',
-        '                WScript.Quit 0',
-        '            End If',
-        '        Next',
-        '    End If',
-        '    Err.Clear',
-        '    Set col = wmi.ExecQuery("SELECT ProcessId, ExecutablePath, CommandLine FROM Win32_Process WHERE Name LIKE \'old-uninstaller%.exe\' OR Name LIKE \'Au_%.exe\' OR Name LIKE \'Un_%.exe\'")',
-        '    If Err.Number = 0 Then',
-        '        For Each item In col',
-        '            If IsNull(item.ExecutablePath) Then epVal = "" Else epVal = LCase(CStr(item.ExecutablePath))',
-        '            If IsNull(item.CommandLine) Then cmdVal = "" Else cmdVal = LCase(CStr(item.CommandLine))',
-        '            If InStr(1, epVal, "antigravity", 1) > 0 Or InStr(1, cmdVal, "keep_app_data", 1) > 0 Or InStr(1, cmdVal, "antigravity", 1) > 0 Then',
-        '                WScript.Quit 0',
-        '            End If',
-        '        Next',
-        '    End If',
-        'End If',
-        'Err.Clear',
-        '',
-        'lockPath = guardDir & "\\guard.lock"',
-        'Set lockStream = fso.OpenTextFile(lockPath, 2, True)',
-        'If Err.Number <> 0 Then',
-        '    WScript.Quit 0',
-        'End If',
-        'Err.Clear',
-        '',
-        'Function ReadFirstLineAuto(filePath)',
-        '    On Error Resume Next',
-        '    ReadFirstLineAuto = ""',
-        '    If Not fso.FileExists(filePath) Then Exit Function',
-        '    Dim bin, bytes, b1, b2, s, txt',
-        '    Set bin = CreateObject("ADODB.Stream")',
-        '    bin.Type = 1',
-        '    bin.Open',
-        '    bin.LoadFromFile filePath',
-        '    If Err.Number = 0 And Not bin.EOS Then',
-        '        bytes = bin.Read(2)',
-        '        b1 = AscB(MidB(bytes, 1, 1))',
-        '        If LenB(bytes) >= 2 Then b2 = AscB(MidB(bytes, 2, 1)) Else b2 = 0',
-        '        bin.Close',
-        '        If b1 = &HFF And b2 = &HFE Then',
-        '            Set s = fso.OpenTextFile(filePath, 1, False, -1)',
-        '            If Err.Number = 0 And Not s.AtEndOfStream Then ReadFirstLineAuto = Trim(s.ReadLine)',
-        '            If Err.Number = 0 Then s.Close',
-        '        Else',
-        '            Set txt = CreateObject("ADODB.Stream")',
-        '            txt.Type = 2',
-        '            txt.Charset = "utf-8"',
-        '            txt.Open',
-        '            txt.LoadFromFile filePath',
-        '            If Err.Number = 0 And Not txt.EOS Then',
-        '                ReadFirstLineAuto = Trim(Split(Replace(txt.ReadText(-2), vbCr, ""), vbLf)(0))',
-        '            End If',
-        '            If Err.Number = 0 Then txt.Close',
-        '        End If',
-        '    Else',
-        '        Err.Clear',
-        '        Set s = fso.OpenTextFile(filePath, 1, False)',
-        '        If Err.Number = 0 And Not s.AtEndOfStream Then ReadFirstLineAuto = Trim(s.ReadLine)',
-        '        If Err.Number = 0 Then s.Close',
-        '    End If',
-        '    Err.Clear',
-        'End Function',
-        '',
-        'Dim installDir, cfgPath, exePath, enginePath',
-        'cfgPath = guardDir & "\\install_dir.txt"',
-        'installDir = ReadFirstLineAuto(cfgPath)',
-        'If installDir = "" Or Not fso.FileExists(installDir & "\\Antigravity.exe") Then',
-        '    If fso.FileExists(sh.ExpandEnvironmentStrings("%LOCALAPPDATA%") & "\\Programs\\antigravity\\Antigravity.exe") Then',
-        '        installDir = sh.ExpandEnvironmentStrings("%LOCALAPPDATA%") & "\\Programs\\antigravity"',
-        '    ElseIf fso.FileExists(sh.ExpandEnvironmentStrings("%ProgramFiles%") & "\\Antigravity\\Antigravity.exe") Then',
-        '        installDir = sh.ExpandEnvironmentStrings("%ProgramFiles%") & "\\Antigravity"',
-        '    ElseIf fso.FileExists(sh.ExpandEnvironmentStrings("%ProgramFiles(x86)%") & "\\Antigravity\\Antigravity.exe") Then',
-        '        installDir = sh.ExpandEnvironmentStrings("%ProgramFiles(x86)%") & "\\Antigravity"',
-        '    ElseIf installDir = "" Then',
-        '        installDir = sh.ExpandEnvironmentStrings("%LOCALAPPDATA%") & "\\Programs\\antigravity"',
-        '    End If',
-        'End If',
-        '',
-        'Dim langArg, langModePath, langModeVal',
-        'langArg = ""',
-        'langModePath = guardDir & "\\lang_mode.txt"',
-        'langModeVal = LCase(ReadFirstLineAuto(langModePath))',
-        'If langModeVal = "tw" Then',
-        '    langArg = " --tw"',
-        'ElseIf langModeVal = "cn" Then',
-        '    langArg = " --cn"',
-        'End If',
-        '',
-        'exePath = installDir & "\\Antigravity.exe"',
-        'enginePath = guardDir & "\\localization_engine.js"',
-        'If fso.FileExists(enginePath) Then',
-        '    Dim gArgs, gRc, nodeAlt',
-        '    gArgs = langArg & " --brand-title english --auto --if-needed --quiet --install-dir """ & installDir & """"',
-        '    gRc = -999',
-        '    If fso.FileExists(exePath) Then',
-        '        sh.Environment("PROCESS")("ELECTRON_RUN_AS_NODE") = "1"',
-        '        Err.Clear',
-        '        gRc = sh.Run("""" & exePath & """ """ & enginePath & """" & gArgs, 0, True)',
-        '        If Err.Number <> 0 Then',
-        '            gRc = -999',
-        '            Err.Clear',
-        '        End If',
-        '        Call sh.Environment("PROCESS").Remove("ELECTRON_RUN_AS_NODE")',
-        '    End If',
-        '    If gRc <> 0 Then',
-        '        nodeAlt = sh.ExpandEnvironmentStrings("%ProgramFiles%") & "\\nodejs\\node.exe"',
-        '        If Not fso.FileExists(nodeAlt) Then nodeAlt = sh.ExpandEnvironmentStrings("%ProgramFiles(x86)%") & "\\nodejs\\node.exe"',
-        '        If Not fso.FileExists(nodeAlt) Then nodeAlt = sh.ExpandEnvironmentStrings("%LOCALAPPDATA%") & "\\Programs\\nodejs\\node.exe"',
-        '        If fso.FileExists(nodeAlt) Then',
-        '            Call sh.Environment("PROCESS").Remove("ELECTRON_RUN_AS_NODE")',
-        '            Err.Clear',
-        '            gRc = sh.Run("""" & nodeAlt & """ """ & enginePath & """" & gArgs, 0, True)',
-        '            Err.Clear',
-        '        End If',
-        '    End If',
-        'End If',
-        '',
-        'lockStream.Close'
-    ];
-    return lines.join('\r\n') + '\r\n';
-}
-
-function buildGuardTaskXml(guardVbsPath, workingDir) {
-    const escapeXml = (s) => String(s)
-        .replace(/&/g, '&amp;')
-        .replace(/</g, '&lt;')
-        .replace(/>/g, '&gt;')
-        .replace(/"/g, '&quot;');
-    const userId = process.env.USERDOMAIN && process.env.USERNAME
-        ? `${process.env.USERDOMAIN}\\${process.env.USERNAME}`
-        : (process.env.USERNAME || '');
-    const userIdTag = userId ? `\r\n      <UserId>${escapeXml(userId)}</UserId>` : '';
-    const sysRoot = process.env.SystemRoot || 'C:\\Windows';
-    const wscriptExe = path.join(sysRoot, 'System32', 'wscript.exe');
-    const d = new Date(Date.now() + 60 * 1000);
-    const pad2 = (n) => String(n).padStart(2, '0');
-    const startBoundary = `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}T${pad2(d.getHours())}:${pad2(d.getMinutes())}:${pad2(d.getSeconds())}`;
-
-    return `<?xml version="1.0" encoding="UTF-16"?>\r\n` +
-`<Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">\r\n` +
-`  <RegistrationInfo>\r\n` +
-`    <Description>Auto-detect system language and restore Chinese localization after Antigravity updates.</Description>\r\n` +
-`  </RegistrationInfo>\r\n` +
-`  <Triggers>\r\n` +
-`    <LogonTrigger>\r\n` +
-`      <Enabled>true</Enabled>\r\n` +
-`      <Delay>PT10S</Delay>\r\n` +
-`    </LogonTrigger>\r\n` +
-`    <TimeTrigger>\r\n` +
-`      <StartBoundary>${startBoundary}</StartBoundary>\r\n` +
-`      <Enabled>true</Enabled>\r\n` +
-`      <Repetition>\r\n` +
-`        <Interval>PT3M</Interval>\r\n` +
-`        <StopAtDurationEnd>false</StopAtDurationEnd>\r\n` +
-`      </Repetition>\r\n` +
-`    </TimeTrigger>\r\n` +
-`  </Triggers>\r\n` +
-`  <Principals>\r\n` +
-`    <Principal id="Author">${userIdTag}\r\n` +
-`      <LogonType>InteractiveToken</LogonType>\r\n` +
-`      <RunLevel>LeastPrivilege</RunLevel>\r\n` +
-`    </Principal>\r\n` +
-`  </Principals>\r\n` +
-`  <Settings>\r\n` +
-`    <MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy>\r\n` +
-`    <DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries>\r\n` +
-`    <StopIfGoingOnBatteries>false</StopIfGoingOnBatteries>\r\n` +
-`    <AllowHardTerminate>true</AllowHardTerminate>\r\n` +
-`    <StartWhenAvailable>true</StartWhenAvailable>\r\n` +
-`    <RunOnlyIfNetworkAvailable>false</RunOnlyIfNetworkAvailable>\r\n` +
-`    <IdleSettings>\r\n` +
-`      <StopOnIdleEnd>false</StopOnIdleEnd>\r\n` +
-`      <RestartOnIdle>false</RestartOnIdle>\r\n` +
-`    </IdleSettings>\r\n` +
-`    <AllowStartOnDemand>true</AllowStartOnDemand>\r\n` +
-`    <Enabled>true</Enabled>\r\n` +
-`    <Hidden>false</Hidden>\r\n` +
-`    <RunOnlyIfIdle>false</RunOnlyIfIdle>\r\n` +
-`    <WakeToRun>false</WakeToRun>\r\n` +
-`    <ExecutionTimeLimit>PT5M</ExecutionTimeLimit>\r\n` +
-`    <Priority>7</Priority>\r\n` +
-`  </Settings>\r\n` +
-`  <Actions Context="Author">\r\n` +
-`    <Exec>\r\n` +
-`      <Command>${escapeXml(wscriptExe)}</Command>\r\n` +
-`      <Arguments>//B //Nologo &quot;${escapeXml(guardVbsPath)}&quot;</Arguments>\r\n` +
-`      <WorkingDirectory>${escapeXml(workingDir)}</WorkingDirectory>\r\n` +
-`    </Exec>\r\n` +
-`  </Actions>\r\n` +
-`</Task>\r\n`;
-}
-
-function isGuardTaskRegistered() {
-    if (process.platform !== 'win32') return false;
-    try {
-        child_process.execSync(`schtasks /Query /TN "${GUARD_TASK_NAME}"`, {
-            stdio: 'ignore',
-            windowsHide: true
-        });
-        return true;
-    } catch (_) {
-        return false;
-    }
-}
-
-function escapeRegString(str) {
-    return String(str).replace(/\\/g, '\\\\').replace(/"/g, '\\"');
-}
-
-function isWindowsUninstallerRegistered() {
-    if (process.platform !== 'win32') return false;
-    try {
-        child_process.execSync(`reg query "${UNINSTALL_REG_KEY}" /v DisplayName`, {
-            stdio: 'ignore',
-            windowsHide: true
-        });
-        return true;
-    } catch (_) {
-        return false;
-    }
-}
-
-function registerWindowsUninstaller(installDir, guardDir) {
-    if (process.platform !== 'win32') return true;
-    const regFilePath = path.join(os.tmpdir(), `ag_reg_uninstall_${process.pid}.reg`);
-    try {
-        const asarPath = path.join(installDir, 'resources', 'app.asar');
-        const st = inspectAsarStatus(asarPath);
-        const displayVersion = (st && st.version) ? st.version : '2.40.0';
-        const displayName = msg('Antigravity 2.0 繁體中文化套件', 'Antigravity 2.0 简体中文化套件');
-        const exePath = path.join(installDir, 'Antigravity.exe');
-        const restoreBat = path.join(guardDir, 'Restore.bat');
-        const uninstallCmd = `cmd.exe /d /c "\\"${restoreBat}\\" --no-wait"`;
-        const quietUninstallCmd = `cmd.exe /d /c "\\"${restoreBat}\\" --no-wait --quiet"`;
-
-        const regLines = [
-            'Windows Registry Editor Version 5.00',
-            '',
-            `[${UNINSTALL_REG_KEY.replace(/^HKCU\\/, 'HKEY_CURRENT_USER\\')}]`,
-            `"DisplayName"="${escapeRegString(displayName)}"`,
-            `"DisplayVersion"="${escapeRegString(displayVersion)}"`,
-            `"Publisher"="Antigravity Localization (kestrel-tw-dev)"`,
-            `"DisplayIcon"="${escapeRegString(exePath)},0"`,
-            `"InstallLocation"="${escapeRegString(guardDir)}"`,
-            `"UninstallString"="${escapeRegString(uninstallCmd)}"`,
-            `"QuietUninstallString"="${escapeRegString(quietUninstallCmd)}"`,
-            `"URLInfoAbout"="https://github.com/kestrel-tw-dev/Antigravity2.0-zh-tw"`,
-            `"NoModify"=dword:00000001`,
-            `"NoRepair"=dword:00000001`,
-            ''
-        ].join('\r\n');
-
-        const regBuf = Buffer.concat([Buffer.from([0xFF, 0xFE]), Buffer.from(regLines, 'utf16le')]);
-        fs.writeFileSync(regFilePath, regBuf);
-        child_process.execSync(`reg import "${regFilePath}"`, {
-            stdio: 'ignore',
-            windowsHide: true
-        });
-        return true;
-    } catch (e) {
-        console.warn(msg(`[守衛警告] 註冊 Windows 解除安裝項目失敗: ${e.message}`, `[守衛警告] 注册 Windows 卸载项目失败: ${e.message}`));
-        return false;
-    } finally {
-        try { if (fs.existsSync(regFilePath)) fs.unlinkSync(regFilePath); } catch (_) {}
-    }
-}
-
-function unregisterWindowsUninstaller() {
-    if (process.platform !== 'win32') return true;
-    const existed = isWindowsUninstallerRegistered();
-    try {
-        child_process.execSync(`reg delete "${UNINSTALL_REG_KEY}" /f`, {
-            stdio: 'ignore',
-            windowsHide: true
-        });
-        if (existed) {
-            console.log(msg('[守衛] 已移除 Windows 應用程式清單解除安裝項目。', '[守衛] 已移除 Windows 应用列表卸载项目。'));
-        }
-    } catch (_) {}
-    return true;
-}
-
-function installAutoGuard(installDir) {
-    if (process.platform !== 'win32') return true;
-    const guardDir = getGuardDir();
-    try {
-        fs.mkdirSync(guardDir, { recursive: true });
-
-        // 1. 鏡像同步核心檔案與繁簡雙字典，避免搬移或刪除解壓資料夾後失效
-        if (path.resolve(__dirname).toLowerCase() !== path.resolve(guardDir).toLowerCase()) {
-            fs.copyFileSync(__filename, path.join(guardDir, 'localization_engine.js'));
-
-            const srcBats = new Set(fs.readdirSync(__dirname).filter(f => f.toLowerCase().endsWith('.bat')));
-            for (const existing of fs.readdirSync(guardDir)) {
-                if (existing.toLowerCase().endsWith('.bat') && !srcBats.has(existing)) {
-                    try { fs.unlinkSync(path.join(guardDir, existing)); } catch (_) {}
-                }
-            }
-            for (const batFile of srcBats) {
-                fs.copyFileSync(path.join(__dirname, batFile), path.join(guardDir, batFile));
-            }
-
-            const srcUnified = path.join(__dirname, 'dict.json');
-            if (fs.existsSync(srcUnified)) {
-                fs.copyFileSync(srcUnified, path.join(guardDir, 'dict.json'));
-                for (const legacyDir of ['dicts', 'dicts_tw']) {
-                    const lp = path.join(guardDir, legacyDir);
-                    if (fs.existsSync(lp)) {
-                        try { fs.rmSync(lp, { recursive: true, force: true }); } catch (_) {}
-                    }
-                }
-            }
-        }
-
-        // 2. 寫入安裝目錄（UTF-16LE BOM 支援任意繁簡中路徑）、語系模式設定與純 ASCII VBS 守衛/看門狗/啟動輔助腳本
-        const installDirBuf = Buffer.concat([Buffer.from([0xFF, 0xFE]), Buffer.from(installDir + '\r\n', 'utf16le')]);
-        fs.writeFileSync(path.join(guardDir, 'install_dir.txt'), installDirBuf);
-        fs.writeFileSync(path.join(guardDir, 'lang_mode.txt'), LANG_SELECTION_MODE + '\r\n', 'utf8');
-        fs.writeFileSync(path.join(guardDir, 'launch_gui.vbs'), buildLaunchGuiVbs(), 'utf8');
-        fs.writeFileSync(path.join(guardDir, 'update_watchdog.vbs'), buildUpdateWatchdogVbs(), 'utf8');
-        const guardVbsPath = path.join(guardDir, 'guard.vbs');
-        fs.writeFileSync(guardVbsPath, buildGuardVbs(), 'utf8');
-
-        // 清理舊版排程名稱（若存在）
-        try {
-            child_process.execSync(`schtasks /Delete /TN "${LEGACY_GUARD_TASK_NAME}" /F`, {
-                stdio: 'ignore',
-                windowsHide: true
-            });
-        } catch (_) {}
-
-        // 3. 註冊低頻背景工作排程（XML UTF-16LE BOM 免管理員權限、支援電池模式）
-        const localAppData = process.env.LOCALAPPDATA || path.join(os.homedir(), 'AppData', 'Local');
-        const xmlPath = path.join(guardDir, 'guard_task.xml');
-        const xmlText = buildGuardTaskXml(guardVbsPath, localAppData);
-        const xmlBuf = Buffer.concat([Buffer.from([0xFF, 0xFE]), Buffer.from(xmlText, 'utf16le')]);
-        fs.writeFileSync(xmlPath, xmlBuf);
-
-        let taskOk = false;
-        try {
-            child_process.execSync(`schtasks /Create /TN "${GUARD_TASK_NAME}" /XML "${xmlPath}" /F`, {
-                stdio: 'pipe',
-                windowsHide: true
-            });
-            taskOk = true;
-        } catch (xmlErr) {
-            try {
-                const sysRoot = process.env.SystemRoot || 'C:\\Windows';
-                const wscriptExe = path.join(sysRoot, 'System32', 'wscript.exe');
-                child_process.execSync(
-                    `schtasks /Create /TN "${GUARD_TASK_NAME}" /TR "\\"${wscriptExe}\\" //B //Nologo \\"${guardVbsPath}\\"" /SC MINUTE /MO 3 /F`,
-                    { stdio: 'pipe', windowsHide: true }
-                );
-                taskOk = true;
-            } catch (fallbackErr) {
-                console.warn(msg(`[守衛警告] 註冊背景排程失敗: ${fallbackErr.message}`, `[守卫警告] 注册后台计划任务失败: ${fallbackErr.message}`));
-            }
-        } finally {
-            try { if (fs.existsSync(xmlPath)) fs.unlinkSync(xmlPath); } catch (_) {}
-        }
-
-        registerWindowsUninstaller(installDir, guardDir);
-        console.log(msg(`[守衛] 已建立獨立安全鏡像與更新看門狗: ${guardDir}`, `[守卫] 已建立独立安全镜像与更新看门狗: ${guardDir}`));
-        if (taskOk) {
-            console.log(msg(
-                `[守衛] 已啟用雙保險自動偵測引擎 (點擊更新即時看門狗 ＋ 背景排程 ${GUARD_TASK_NAME})！`,
-                `[守卫] 已启用双保险自动检测引擎 (点击更新即时看门狗 ＋ 后台计划任务 ${GUARD_TASK_NAME})！`
-            ));
-        }
-        return true;
-    } catch (e) {
-        console.warn(msg(`[守衛警告] 啟用自動偵測守衛時發生錯誤: ${e.message}`, `[守卫警告] 启用自动检测守卫时发生错误: ${e.message}`));
-        return false;
-    }
-}
-
-function uninstallAutoGuard() {
-    if (process.platform !== 'win32') return true;
-    try {
-        child_process.execSync(
-            'powershell -NoProfile -Command "Get-CimInstance Win32_Process | Where-Object { ($_.Name -eq \'wscript.exe\' -or $_.Name -eq \'cscript.exe\') -and $_.CommandLine -like \'*antigravity-localization*\' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }"',
-            { stdio: 'ignore', windowsHide: true }
-        );
-    } catch (_) {}
-
-    for (const taskName of [GUARD_TASK_NAME, LEGACY_GUARD_TASK_NAME]) {
-        try {
-            child_process.execSync(`schtasks /Delete /TN "${taskName}" /F`, {
-                stdio: 'ignore',
-                windowsHide: true
-            });
-            console.log(msg(`[守衛] 已移除背景自動偵測排程: ${taskName}`, `[守衛] 已移除后台自动检测计划任务: ${taskName}`));
-        } catch (_) {}
-    }
-
-    unregisterWindowsUninstaller();
-
-    const guardDir = getGuardDir();
-    if (fs.existsSync(guardDir)) {
-        try {
-            fs.rmSync(guardDir, { recursive: true, force: true });
-        } catch (_) {}
-        if (!fs.existsSync(guardDir)) {
-            console.log(msg(`[守衛] 已清理自動偵測鏡像目錄: ${guardDir}`, `[守衛] 已清理自动检测镜像目录: ${guardDir}`));
-        } else {
-            try {
-                const cleanupChild = child_process.spawn(
-                    'cmd.exe',
-                    ['/d', '/c', `ping -n 3 127.0.0.1>nul & rmdir /s /q "${guardDir}" 2>nul`],
-                    { detached: true, stdio: 'ignore', windowsHide: true }
-                );
-                cleanupChild.unref();
-                console.log(msg(`[守衛] 已排程於結束後清理鏡像目錄: ${guardDir}`, `[守衛] 已排程于结束后清理镜像目录: ${guardDir}`));
-            } catch (e) {
-                console.warn(msg(`[守衛警告] 清理鏡像目錄失敗: ${e.message}`, `[守衛警告] 清理镜像目录失败: ${e.message}`));
-            }
-        }
-    }
-    return true;
-}
-
+// ==========================================
+// 啟動用戶端與主入口
+// ==========================================
 function launchAntigravityGui(installDir, isRestored = false) {
     const envCopy = Object.assign({}, process.env);
     delete envCopy.ELECTRON_RUN_AS_NODE;
     delete envCopy.ATOM_SHELL_INTERNAL_RUN_AS_NODE;
-
-    if (process.env.AG_TEST_LAUNCH_RECORD_FILE) {
-        try {
-            fs.writeFileSync(process.env.AG_TEST_LAUNCH_RECORD_FILE, JSON.stringify({
-                installDir,
-                isRestored: Boolean(isRestored),
-                hasRunAsNode: Boolean(envCopy.ELECTRON_RUN_AS_NODE)
-            }), 'utf8');
-        } catch (_) {}
-        console.log(msg(
-            isRestored ? `[啟動] 已模擬重新開啟 Antigravity！` : `[啟動] 已模擬自動開啟${msg('繁體中文', '简体中文')}版 Antigravity！`,
-            isRestored ? `[启动] 已模拟重新打开 Antigravity！` : `[启动] 已模拟自动打开简体中文版 Antigravity！`
-        ));
-        return true;
-    }
 
     if (process.platform === 'win32') {
         const exePath = path.join(installDir, 'Antigravity.exe');
@@ -6026,70 +4781,23 @@ function launchAntigravityGui(installDir, isRestored = false) {
             console.warn(msg(`[啟動警告] 找不到主程式: ${exePath}`, `[启动警告] 找不到主程序: ${exePath}`));
             return false;
         }
-        let tempVbsPath = '';
         try {
-            const sysRoot = process.env.SystemRoot || 'C:\\Windows';
-            let wscriptExe = path.join(sysRoot, 'System32', 'wscript.exe');
-            if (!fs.existsSync(wscriptExe)) wscriptExe = 'wscript.exe';
-
-            const vbsContent = buildLaunchGuiVbs();
-            const guardDir = getGuardDir();
-            const guardVbsPath = path.join(guardDir, 'launch_gui.vbs');
-            let vbsPath = '';
-
-            if (fs.existsSync(guardDir)) {
-                try {
-                    if (!fs.existsSync(guardVbsPath) || fs.readFileSync(guardVbsPath, 'utf8') !== vbsContent) {
-                        fs.writeFileSync(guardVbsPath, vbsContent, 'utf8');
-                    }
-                    vbsPath = guardVbsPath;
-                } catch (_) {}
-            }
-            if (!vbsPath) {
-                tempVbsPath = path.join(os.tmpdir(), `ag_launch_${process.pid}_${Date.now()}.vbs`);
-                fs.writeFileSync(tempVbsPath, vbsContent, 'utf8');
-                vbsPath = tempVbsPath;
-            }
-
-            let launchedCleanly = false;
-            try {
-                const res = child_process.spawnSync(
-                    wscriptExe,
-                    ['//B', '//Nologo', vbsPath, exePath, installDir],
-                    {
-                        cwd: installDir,
-                        stdio: 'ignore',
-                        windowsHide: true,
-                        env: envCopy
-                    }
-                );
-                if (res && res.status === 0 && !res.error) {
-                    launchedCleanly = true;
-                }
-            } catch (_) {}
-
-            if (!launchedCleanly) {
-                const child = child_process.spawn(exePath, [], {
-                    detached: true,
-                    stdio: 'ignore',
-                    cwd: installDir,
-                    windowsHide: false,
-                    env: envCopy
-                });
-                child.unref();
-            }
+            const child = child_process.spawn(exePath, [], {
+                detached: true,
+                stdio: 'ignore',
+                cwd: installDir,
+                windowsHide: false,
+                env: envCopy
+            });
+            child.unref();
             console.log(msg(
-                isRestored ? `[啟動] 已自動重新開啟官方原版 Antigravity！` : `[啟動] 已自動開啟${msg('繁體中文', '简体中文')}版 Antigravity！`,
+                isRestored ? `[啟動] 已自動重新開啟官方原版 Antigravity！` : `[啟動] 已自動開啟繁體中文版 Antigravity！`,
                 isRestored ? `[启动] 已自动重新打开官方原版 Antigravity！` : `[启动] 已自动打开简体中文版 Antigravity！`
             ));
             return true;
         } catch (e) {
             console.warn(msg(`[啟動警告] 開啟 Antigravity 失敗: ${e.message}`, `[启动警告] 打开 Antigravity 失败: ${e.message}`));
             return false;
-        } finally {
-            if (tempVbsPath && fs.existsSync(tempVbsPath)) {
-                try { fs.unlinkSync(tempVbsPath); } catch (_) {}
-            }
         }
     } else if (process.platform === 'darwin') {
         try {
@@ -6099,7 +4807,7 @@ function launchAntigravityGui(installDir, isRestored = false) {
                 child_process.exec(`open "${installDir}"`);
             }
             console.log(msg(
-                isRestored ? `[啟動] 已自動重新開啟官方原版 Antigravity！` : `[啟動] 已自動開啟${msg('繁體中文', '简体中文')}版 Antigravity！`,
+                isRestored ? `[啟動] 已自動重新開啟官方原版 Antigravity！` : `[啟動] 已自動開啟繁體中文版 Antigravity！`,
                 isRestored ? `[启动] 已自动重新打开官方原版 Antigravity！` : `[启动] 已自动打开简体中文版 Antigravity！`
             ));
             return true;
@@ -6111,9 +4819,6 @@ function launchAntigravityGui(installDir, isRestored = false) {
     return false;
 }
 
-// ==========================================
-// 入口
-// ==========================================
 function main() {
     let huifu = false;
     let manualDir = "";
@@ -6126,7 +4831,7 @@ function main() {
         process.exit(0);
     }
     if (!cliCheck.ok) {
-        console.error(`[錯誤] ${cliCheck.error}`);
+        console.error(msg(`[錯誤] ${cliCheck.error}`, `[错误] ${cliCheck.error}`));
         console.error(msg(
             '為避免誤操作正在執行的 Antigravity，已立即中止。請加上 --help 查看支援的參數。',
             '为避免误操作正在运行的 Antigravity，已立即中止。请加上 --help 查看支持的参数。'
@@ -6146,22 +4851,13 @@ function main() {
             manualDir = args[i].slice('--install-dir='.length);
         } else if (lower === '--no-kill') {
             noKill = true;
-        } else if (lower === '--brand-title') {
-            i++;
-        } else if (lower === '--lang') {
+        } else if (lower === '--brand-title' || lower === '--lang') {
             i++;
         }
     }
 
-    if (IS_UNINSTALL_GUARD) {
-        uninstallAutoGuard();
-        process.exit(0);
-    }
-
-    // 1. 探测路径
     const installDir = detectInstallationDir(manualDir);
 
-    // 3. 找到 resources 资源目录
     let resourcesDir = "";
     if (fs.existsSync(path.join(installDir, "resources"))) {
         resourcesDir = path.join(installDir, "resources");
@@ -6169,12 +4865,10 @@ function main() {
         resourcesDir = path.join(installDir, "Contents", "Resources");
     } else if (installDir.replace(/\\/g, "/").replace(/\/$/, "").toLowerCase().endsWith("/resources")) {
         resourcesDir = installDir;
+    } else if (fs.existsSync(path.join(installDir, "app.asar"))) {
+        resourcesDir = installDir;
     } else {
-        if (fs.existsSync(path.join(installDir, "app.asar"))) {
-            resourcesDir = installDir;
-        } else {
-            resourcesDir = path.join(installDir, "resources");
-        }
+        resourcesDir = path.join(installDir, "resources");
     }
 
     if (!fs.existsSync(resourcesDir)) {
@@ -6186,24 +4880,10 @@ function main() {
     const targetLang = USE_TW ? 'tw' : 'cn';
     const langDisplay = msg('繁體中文', '简体中文');
 
-    if (IS_CHECK_PATCH_NEEDED) {
-        const st = inspectAsarStatus(asarPath);
-        if (!st.valid) {
-            process.exit(1);
-        }
-        const needsPatch = !st.isLocalized || st.installedLang !== targetLang || (process.platform === 'win32' && !st.hasLatestUpdaterHook);
-        process.exit(needsPatch ? 10 : 0);
-    }
-
     if (IS_CHECK_ONLY) {
         const st = inspectAsarStatus(asarPath);
-        const guardDir = getGuardDir();
-        const watchdogReady = fs.existsSync(path.join(guardDir, 'update_watchdog.vbs')) &&
-            fs.existsSync(path.join(guardDir, 'localization_engine.js'));
-        const taskReady = isGuardTaskRegistered();
         const procSt = getRunningStatus(installDir);
-
-        console.log(msg("====== Antigravity 中文化與自動偵測狀態檢查 ======", "====== Antigravity 汉化与自动检测状态检查 ======"));
+        console.log(msg("====== Antigravity 中文化狀態檢查 ======", "====== Antigravity 汉化状态检查 ======"));
         console.log(msg(`- 系統偵測語系: ${langDisplay} (來源=${DETECTED_LANG_INFO.source}, 原始值=${DETECTED_LANG_INFO.rawLocale}, 模式=${LANG_SELECTION_MODE})`,
                         `- 系统检测语系: ${langDisplay} (来源=${DETECTED_LANG_INFO.source}, 原始值=${DETECTED_LANG_INFO.rawLocale}, 模式=${LANG_SELECTION_MODE})`));
         console.log(msg(`- 安裝目錄: ${installDir}`, `- 安装目录: ${installDir}`));
@@ -6213,44 +4893,20 @@ function main() {
             ? msg('未注入（官方英文原版）', '未注入（官方英文原版）')
             : (st.installedLang === 'tw' ? msg('已注入（繁體中文）', '已注入（繁体中文）') : msg('已注入（简体中文）', '已注入（简体中文）'));
         console.log(msg(`- 漢化注入: ${injectedLabel}`, `- 汉化注入: ${injectedLabel}`));
-        const hookLabel = !st.hasUpdaterHook
-            ? msg('未注入', '未注入')
-            : (st.hasLatestUpdaterHook ? msg('已注入 (V2 搶跑接管就緒)', '已注入 (V2 抢跑接管就绪)') : msg('已注入 (舊版 V1，閒置時將自動升級)', '已注入 (旧版 V1，空闲时将自动升级)'));
-        console.log(msg(`- 更新即時偵測 Hook: ${hookLabel}`, `- 更新即时检测 Hook: ${hookLabel}`));
-        if (process.platform === 'win32') {
-            const uninstReady = isWindowsUninstallerRegistered();
-            console.log(msg(`- 獨立看門狗鏡像: ${watchdogReady ? `就緒 (${guardDir})` : '未就緒'}`, `- 独立看门狗镜像: ${watchdogReady ? `就绪 (${guardDir})` : '未就绪'}`));
-            console.log(msg(`- 背景排程守衛 (${GUARD_TASK_NAME}): ${taskReady ? '已啟用' : '未啟用'}`, `- 后台计划任务守卫 (${GUARD_TASK_NAME}): ${taskReady ? '已启用' : '未启用'}`));
-            console.log(msg(`- Windows 解除安裝項目: ${uninstReady ? '已註冊 (設定 → 已安裝的應用程式)' : '未註冊'}`, `- Windows 卸载项目: ${uninstReady ? '已注册 (设置 → 已安装的应用)' : '未注册'}`));
-        }
         console.log(msg(`- 當前進程狀態: Antigravity=${procSt.appRunning ? '運行中' : '未運行'}, 更新安裝器=${procSt.updaterRunning ? '運行中' : '未運行'}`,
                         `- 当前进程状态: Antigravity=${procSt.appRunning ? '运行中' : '未运行'}, 更新安装器=${procSt.updaterRunning ? '运行中' : '未运行'}`));
-        const fullyReady = st.valid && st.isLocalized && st.installedLang === targetLang && (process.platform !== 'win32' || (st.hasLatestUpdaterHook && watchdogReady && taskReady));
+        const fullyReady = st.valid && st.isLocalized && st.installedLang === targetLang;
         process.exit(fullyReady ? 0 : 2);
     }
 
-    if (IS_INSTALL_GUARD) {
-        const guardOk = installAutoGuard(installDir);
-        process.exit(guardOk ? 0 : 1);
-    }
-
-    // 2. 檢測用戶端或更新安裝器是否正在運行
     const runningStatus = getRunningStatus(installDir);
-    wasAppRunning = runningStatus.appRunning || runningStatus.updaterRunning;
-    if (!IS_TAKEOVER_POST_UPDATE && IS_AUTO_MODE && wasAppRunning) {
-        console.log(msg(
-            `[跳過] 自動模式偵測到進程運行中 (app=${runningStatus.appRunning}, updater=${runningStatus.updaterRunning})，安全待命不寫入。`,
-            `[跳过] 自动模式检测到进程运行中 (app=${runningStatus.appRunning}, updater=${runningStatus.updaterRunning})，安全待命不写入。`
-        ));
-        process.exit(0);
-    }
-
+    const wasAppRunning = runningStatus.appRunning || runningStatus.updaterRunning;
     if (runningStatus.updaterRunning) {
         console.error(msg(
             `[錯誤] 偵測到 Antigravity 官方更新安裝程式正在執行，請稍候十數秒待更新完成後再試。`,
             `[错误] 检测到 Antigravity 官方更新安装程序正在运行，请稍候十数秒待更新完成后再试。`
         ));
-        process.exit(IS_TAKEOVER_POST_UPDATE ? 2 : 1);
+        process.exit(1);
     }
 
     if (!IS_QUIET) {
@@ -6261,7 +4917,7 @@ function main() {
     }
 
     let closedRunningApp = false;
-    if ((IS_TAKEOVER_POST_UPDATE || (!IS_AUTO_MODE && !noKill)) && (runningStatus.appRunning || process.env.AG_TEST_TARGET_IMAGE)) {
+    if (!noKill && (runningStatus.appRunning || process.env.AG_TEST_TARGET_IMAGE)) {
         closedRunningApp = closeAntigravityProcesses({ installDir, waitForExitMs: 10000 });
     } else if (!IS_QUIET && noKill) {
         console.log(msg("[跳過] 偵測到 --no-kill 參數，跳過關閉 Antigravity 執行進程。", "[跳过] 检测到 --no-kill 参数，跳过关闭 Antigravity 运行进程。"));
@@ -6269,51 +4925,39 @@ function main() {
 
     ensureWritePermission(resourcesDir);
 
-    // 4. 根據架構執行
-    const isV2 = fs.existsSync(asarPath);
-    let success = false;
-
-    if (!isV2) {
+    if (!fs.existsSync(asarPath)) {
         console.error(msg(`[錯誤] 找不到 Antigravity 2.0 封裝檔: ${asarPath}`, `[错误] 找不到 Antigravity 2.0 封装文件: ${asarPath}`));
-        if (huifu && !IS_AUTO_MODE && !IS_NO_GUARD && process.platform === 'win32') {
-            uninstallAutoGuard();
-        }
         process.exit(1);
     }
 
+    let success = false;
     if (huifu) {
         console.log(msg("====== 正在卸載中文漢化，恢復官方原版 ======", "====== 正在卸载中文汉化，恢复官方原版 ======"));
         success = restore20(resourcesDir);
-        if (!IS_AUTO_MODE && !IS_NO_GUARD && process.platform === 'win32') {
-            uninstallAutoGuard();
-        }
     } else {
         console.log(msg(`====== 正在安裝 Antigravity ${langDisplay}漢化 ======`, `====== 正在安装 Antigravity ${langDisplay}汉化 ======`));
         success = install20(resourcesDir);
-        if (success && !IS_AUTO_MODE && !IS_NO_GUARD && process.platform === 'win32') {
-            installAutoGuard(installDir);
-        }
     }
 
-    const shouldLaunch = !IS_NO_LAUNCH && (IS_LAUNCH || (!IS_AUTO_MODE && !IS_TAKEOVER_POST_UPDATE && closedRunningApp));
+    const shouldLaunch = !IS_NO_LAUNCH && (IS_LAUNCH || closedRunningApp);
     let launchedGui = false;
     if (success && shouldLaunch && (process.platform === 'win32' || process.platform === 'darwin')) {
         const afterStatus = getRunningStatus(installDir);
-        if ((!afterStatus.appRunning && !afterStatus.updaterRunning) || process.env.AG_TEST_LAUNCH_RECORD_FILE) {
+        if (!afterStatus.appRunning && !afterStatus.updaterRunning) {
             launchedGui = launchAntigravityGui(installDir, huifu);
         }
     }
 
-    if (success && !IS_QUIET && !IS_AUTO_MODE) {
+    if (success && !IS_QUIET) {
         console.log("");
         console.log("======================================================================");
         if (huifu) {
-            console.log(msg(" [成功] 已還原為 Antigravity 官方英文原版，並移除自動偵測守衛！", " [成功] 已还原为 Antigravity 官方英文原版，并移除自动检测守卫！"));
+            console.log(msg(" [成功] 已還原為 Antigravity 官方英文原版！", " [成功] 已还原为 Antigravity 官方英文原版！"));
             if (launchedGui) {
                 console.log(msg("  已自動關閉舊視窗、清理快取並重新啟動官方原版 Antigravity。", "  已自动关闭旧窗口、清理缓存并重新启动官方原版 Antigravity。"));
             }
         } else {
-            console.log(msg(` [成功] Antigravity ${langDisplay}漢化與自動偵測引擎已部署完成！`, ` [成功] Antigravity ${langDisplay}汉化与自动检测引擎已部署完成！`));
+            console.log(msg(` [成功] Antigravity ${langDisplay}漢化已部署完成！`, ` [成功] Antigravity ${langDisplay}汉化已部署完成！`));
             console.log("======================================================================");
             console.log(msg(
                 `  本次採用字庫：${langDisplay}（偵測來源: ${DETECTED_LANG_INFO.source} / ${DETECTED_LANG_INFO.rawLocale}）`,
@@ -6322,21 +4966,17 @@ function main() {
             if (launchedGui) {
                 console.log(msg("  1. 已自動關閉舊版視窗、清理快取並重新啟動 Antigravity，漢化已立即生效！", "  1. 已自动关闭旧版窗口、清理缓存并重新启动 Antigravity，汉化已立即生效！"));
             } else if (wasAppRunning && noKill) {
-                console.log(msg("  1. 若目前 Antigravity 正在運行，請先【完全關閉所有視窗後重新開啟】一次，", "  1. 若当前 Antigravity 正在运行，请先【完全关闭所有窗口后重新打开】一次，"));
-                console.log(msg("     更新自動偵測引擎與完整漢化即可立即載入生效。", "     更新自动检测引擎与完整汉化即可立即加载生效。"));
+                console.log(msg("  1. 若目前 Antigravity 正在運行，請先【完全關閉所有視窗後重新開啟】一次即可生效。", "  1. 若当前 Antigravity 正在运行，请先【完全关闭所有窗口后重新打开】一次即可生效。"));
             } else {
-                console.log(msg("  1. 部署已完成！現在打開 Antigravity 即可直接使用完整漢化與自動更新偵測。", "  1. 部署已完成！现在打开 Antigravity 即可直接使用完整汉化与自动更新检测。"));
+                console.log(msg("  1. 部署已完成！現在打開 Antigravity 即可使用完整中文介面。", "  1. 部署已完成！现在打开 Antigravity 即可使用完整中文界面。"));
             }
-            console.log(msg("  2. 日後點擊「重新啟動以更新」時，看門狗會依當時系統語言自動恢復對應簡/繁中文並重開。", "  2. 日后点击「重启以更新」时，看门狗会按当时系统语言自动恢复对应简/繁中文并重开。"));
-            console.log(msg("  3. 手動切換參數：強制繁體 --tw ｜ 強制簡體 --cn ｜ 狀態檢查 --check ｜ 還原英文 --restore", "  3. 手动切换参数：强制繁体 --tw ｜ 强制简体 --cn ｜ 状态检查 --check ｜ 还原英文 --restore"));
+            console.log(msg("  2. 若日後官方更新覆蓋回英文，再點一次 Start.bat 即可一鍵補回中文。", "  2. 若日后官方更新覆盖回英文，再点一次 Start.bat 即可一键补回中文。"));
+            console.log(msg("  3. 手動參數：強制繁體 --tw ｜ 強制簡體 --cn ｜ 狀態檢查 --check ｜ 還原英文 Restore.bat", "  3. 手动参数：强制繁体 --tw ｜ 强制简体 --cn ｜ 状态检查 --check ｜ 还原英文 Restore.bat"));
         }
         console.log("======================================================================");
     }
 
-    if (!success) {
-        process.exit(1);
-    }
-    process.exit(0);
+    process.exit(success ? 0 : 1);
 }
 
 if (require.main === module) {
@@ -6355,16 +4995,6 @@ module.exports = {
     closeAntigravityProcesses,
     getRunningStatus,
     launchAntigravityGui,
-    buildLaunchGuiVbs,
-    buildUpdateWatchdogVbs,
-    buildGuardVbs,
-    buildGuardTaskXml,
     validateCliArgs,
-    registerWindowsUninstaller,
-    unregisterWindowsUninstaller,
-    isWindowsUninstallerRegistered,
-    SIGNATURE_START,
-    UPDATER_HOOK_START,
-    UPDATER_HOOK_VERSION_MARKER,
-    UPDATER_HOOK_END
+    SIGNATURE_START
 };
